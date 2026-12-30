@@ -82,7 +82,7 @@ flowchart LR
       API -->|BackgroundTasks| ING[Ingestion<br/>loaders · Whisper · vision]
       ING --> CH[Sentence/token-aware chunking]
       CH --> EMB[MiniLM dense + BM25 sparse]
-      API --> RET[retrieve&#40;tenant_id&#41;]
+      API --> RET["retrieve(tenant_id)"]
       RET --> RRF[RRF fusion] --> RR[Cross-encoder rerank]
       API --> AG[ReAct agent<br/>tenant-bound tools]
       API --> GW[llm_gateway.py<br/>LiteLLM]
