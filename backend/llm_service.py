@@ -1,180 +1,26 @@
 """
-llm_service.py — LLM provider wrappers and query engines.
+llm_service.py — Query engines on top of the LLM gateway.
 
 Exports
 -------
-build_llm()             Build a plain LangChain LLM (for hybrid_rag_query).
-build_agent_llm()       Build a LangChain ChatModel (for the ReAct agent).
-hybrid_rag_query()      Hybrid Prompt + RAG query pipeline.
-run_langchain_agent()   Full LangChain ReAct agent loop.
+hybrid_rag_query()      Single-shot pipeline: hybrid retrieval → domain prompt → LLM.
+run_langchain_agent()   LangChain ReAct agent whose tools are bound to one tenant.
+
+Every LLM call goes through llm_gateway; provider failures raise LLMError and
+are surfaced to the API as HTTP errors — never as answer text.
 """
 
 import logging
-import time
 from typing import Any, Dict, List, Optional
 
-import openai
-import anthropic
-import google.generativeai as genai
-
-from langchain_core.language_models.llms import LLM
-from langchain_core.callbacks.manager import CallbackManagerForLLMRun
-from langchain_core.prompts import PromptTemplate as CorePromptTemplate
-from langchain.tools import tool as lc_tool
 from langchain.agents import AgentExecutor, create_react_agent
-from langchain_core.documents import Document
+from langchain.agents.agent import RunnableAgent
+from langchain_core.prompts import PromptTemplate as CorePromptTemplate
 
-from config import (
-    OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY,
-    get_domain_system_prompt,
-)
+from config import get_domain_system_prompt
+from llm_gateway import LLMError, complete, get_chat_model, resolve_model
 
 logger = logging.getLogger(__name__)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# LLM WRAPPERS  (used by hybrid_rag_query / build_llm)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class OpenAILLM(LLM):
-    model: str = "gpt-4o"
-    temperature: float = 0
-    max_retries: int = 2
-    _client: Any = None
-
-    def __init__(self, model="gpt-4o", temperature=0, max_retries=2, client=None):
-        super().__init__()
-        self.model = model
-        self.temperature = temperature
-        self.max_retries = max_retries
-        object.__setattr__(
-            self, "_client",
-            client or openai.OpenAI(api_key=OPENAI_API_KEY, timeout=30.0, max_retries=2),
-        )
-
-    @property
-    def _llm_type(self): return "openai"
-
-    def _call(self, prompt, stop=None, run_manager: Optional[CallbackManagerForLLMRun] = None, **kwargs):
-        client = object.__getattribute__(self, "_client")
-        for attempt in range(self.max_retries):
-            try:
-                resp = client.chat.completions.create(
-                    model=self.model,
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=self.temperature,
-                    max_tokens=2000,
-                    timeout=45,
-                )
-                return resp.choices[0].message.content.strip()
-            except Exception as e:
-                if attempt == self.max_retries - 1:
-                    return f"⚠️ OpenAI error: {e}"
-                time.sleep(2 ** attempt)
-        return "⚠️ OpenAI request failed."
-
-
-class AnthropicLLM(LLM):
-    model: str = "claude-sonnet-4-5"
-    api_key: str = ""
-    _client: Any = None
-
-    def __init__(self, model="claude-sonnet-4-5", api_key=""):
-        super().__init__()
-        self.model = model
-        self.api_key = api_key or ANTHROPIC_API_KEY or ""
-        object.__setattr__(self, "_client", anthropic.Anthropic(api_key=self.api_key))
-
-    @property
-    def _llm_type(self): return "anthropic"
-
-    def _call(self, prompt, stop=None, run_manager: Optional[CallbackManagerForLLMRun] = None, **kwargs):
-        try:
-            client = object.__getattribute__(self, "_client")
-            resp = client.messages.create(
-                model=self.model,
-                max_tokens=2000,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            return resp.content[0].text
-        except Exception as e:
-            return f"⚠️ Anthropic error: {e}"
-
-
-class GoogleLLM(LLM):
-    model: str = "gemini-1.5-flash"
-    api_key: str = ""
-    _gclient: Any = None
-
-    def __init__(self, model="gemini-1.5-flash", api_key=""):
-        super().__init__()
-        self.model = model
-        self.api_key = api_key or GOOGLE_API_KEY or ""
-        genai.configure(api_key=self.api_key)
-        object.__setattr__(self, "_gclient", genai.GenerativeModel(model))
-
-    @property
-    def _llm_type(self): return "google"
-
-    def _call(self, prompt, stop=None, run_manager: Optional[CallbackManagerForLLMRun] = None, **kwargs):
-        try:
-            client = object.__getattribute__(self, "_gclient")
-            return client.generate_content(prompt).text
-        except Exception as e:
-            return f"⚠️ Gemini error: {e}"
-
-
-def build_llm(provider: str, model_name: str, api_key: str = None) -> LLM:
-    """Build a plain LangChain LLM for the hybrid_rag_query pipeline."""
-    p = provider.lower()
-    if p in ("anthropic", "claude"):
-        key = api_key or ANTHROPIC_API_KEY or ""
-        return AnthropicLLM(model=model_name or "claude-sonnet-4-5", api_key=key)
-    elif p in ("gemini", "google"):
-        key = api_key or GOOGLE_API_KEY or ""
-        return GoogleLLM(model=model_name or "gemini-1.5-flash", api_key=key)
-    else:
-        key = api_key or OPENAI_API_KEY
-        client = openai.OpenAI(api_key=key, timeout=30.0, max_retries=2)
-        return OpenAILLM(model=model_name or "gpt-4o", client=client)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# AGENT LLM BUILDERS  (LangChain ChatModel wrappers for the ReAct agent)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def build_agent_llm(provider: str, model_name: str, api_key: str = None):
-    """Return a LangChain BaseChatModel for the given provider."""
-    p = provider.lower()
-
-    if p in ("anthropic", "claude"):
-        from langchain_anthropic import ChatAnthropic
-        key = api_key or ANTHROPIC_API_KEY or ""
-        return ChatAnthropic(
-            model=model_name or "claude-sonnet-4-5",
-            anthropic_api_key=key,
-            max_tokens=2048,
-            temperature=0,
-        )
-
-    elif p in ("gemini", "google"):
-        from langchain_google_genai import ChatGoogleGenerativeAI
-        key = api_key or GOOGLE_API_KEY or ""
-        return ChatGoogleGenerativeAI(
-            model=model_name or "gemini-1.5-flash",
-            google_api_key=key,
-            temperature=0,
-        )
-
-    else:  # openai / default
-        from langchain_openai import ChatOpenAI
-        key = api_key or OPENAI_API_KEY
-        return ChatOpenAI(
-            model=model_name or "gpt-4o",
-            openai_api_key=key,
-            temperature=0,
-            max_tokens=2048,
-        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -183,48 +29,42 @@ def build_agent_llm(provider: str, model_name: str, api_key: str = None):
 
 def hybrid_rag_query(
     query: str,
-    session_id: str,
-    provider: str,
-    model_name: str,
+    tenant_id: str,
+    model_name: Optional[str],
     domain: str,
-    api_key: str = None,
-    namespace: str = None,
+    session_id: str = None,
     top_k: int = 8,
-    use_reranker: bool = False,
+    use_reranker: Optional[bool] = None,
     use_query_rewriter: bool = False,
     content_types: List[str] = None,
     enhanced_logger=None,
 ) -> Dict[str, Any]:
     """
     Hybrid Prompt + RAG pipeline:
-      1. RAG retrieval from Pinecone
+      1. Tenant-scoped hybrid retrieval (dense + BM25, RRF, optional rerank)
       2. Domain-aware system prompt injection
-      3. Composed prompt → LLM call
+      3. Composed prompt → LLM call through the gateway
       4. Return answer + explanation
+
+    Raises LLMError if the provider call fails.
     """
-    # Import here to avoid circular dependency (rag_service imports config, not llm_service)
-    from rag_service import rag_tool, _format_docs_for_prompt
-    import os
+    from rag_service import _format_docs_for_prompt, retrieve
 
-    if content_types is None:
-        content_types = ["text", "image", "audio", "video"]
-
-    retrieved_docs = rag_tool(
+    model = resolve_model(model_name)
+    retrieved_docs = retrieve(
         query=query,
-        session_id=session_id,
+        tenant_id=tenant_id,
         content_types=content_types,
         top_k=top_k,
         use_reranker=use_reranker,
         use_query_rewriter=use_query_rewriter,
-        namespace=namespace,
     )
 
     system_prompt = get_domain_system_prompt(domain)
     context_text  = _format_docs_for_prompt(retrieved_docs)
 
     if retrieved_docs:
-        final_prompt = (
-            f"{system_prompt}\n\n"
+        user_prompt = (
             f"=== RETRIEVED DOCUMENT CONTEXT ===\n{context_text}\n"
             f"===================================\n\n"
             f"Question: {query}\n\n"
@@ -233,32 +73,30 @@ def hybrid_rag_query(
             f"whatever partial information is available."
         )
     else:
-        final_prompt = (
-            f"{system_prompt}\n\n"
-            f"No documents have been uploaded yet, so there is no context to search.\n\n"
+        user_prompt = (
+            f"No matching documents were found in your uploads.\n\n"
             f"Question: {query}\n\n"
             f"Please advise the user to upload relevant documents first, or answer "
-            f"from your general knowledge if appropriate."
+            f"from your general knowledge if appropriate, clearly saying so."
         )
 
-    llm = build_llm(provider, model_name, api_key)
-    answer = llm._call(final_prompt)
+    answer = complete(user_prompt, model=model, system=system_prompt)
 
     explanation = (
-        f"Provider: {provider} | Model: {model_name}\n"
+        f"Model: {model}\n"
         f"Domain: {domain}\n"
-        f"RAG retrieved {len(retrieved_docs)} chunks | "
+        f"Retrieved {len(retrieved_docs)} chunks (hybrid: dense + BM25, RRF) | "
         f"Top-K: {top_k} | Reranker: {use_reranker} | Query rewriter: {use_query_rewriter}\n\n"
         f"Chunks used:\n"
     )
     for i, doc in enumerate(retrieved_docs):
-        src   = doc.metadata.get("source", "?")
-        fname = os.path.basename(src) if isinstance(src, str) else str(src)
+        fname = doc.metadata.get("filename", "?")
         ct    = doc.metadata.get("content_type", "")
-        explanation += f"\n[{i+1}] {fname} ({ct})\n{doc.page_content[:300].strip()}\n{'-'*40}\n"
+        via   = "+".join(sorted(doc.metadata.get("retrievers", {}))) or "-"
+        explanation += f"\n[{i+1}] {fname} ({ct}, via {via})\n{doc.page_content[:300].strip()}\n{'-'*40}\n"
 
     if enhanced_logger:
-        enhanced_logger.log_query(session_id, query, f"{provider}/{model_name}", len(retrieved_docs))
+        enhanced_logger.log_query(tenant_id, session_id, query, model, len(retrieved_docs))
 
     return {"answer": answer, "explanation": explanation, "success": True}
 
@@ -310,107 +148,109 @@ Thought:{agent_scratchpad}"""
 # LANGCHAIN REACT AGENT
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _handle_parse_error(error) -> str:
+    err_str = str(error)
+    if "Final Answer:" in err_str:
+        return err_str.split("Final Answer:")[-1].strip()
+    if "Invalid Format:" in err_str:
+        text = err_str.replace("Invalid Format: Missing 'Action:' after 'Thought:'", "").strip()
+        if len(text) > 20:
+            return text
+    return "I encountered a formatting issue. Please try rephrasing your question."
+
+
 def run_langchain_agent(
     query: str,
-    session_id: str,
-    provider: str,
-    model_name: str,
+    tenant_id: str,
+    model_name: Optional[str],
     domain: str,
-    api_key: str = None,
-    namespace: str = None,
+    session_id: str = None,
     top_k: int = 8,
-    use_reranker: bool = False,
+    use_reranker: Optional[bool] = None,
     use_query_rewriter: bool = False,
     content_types: List[str] = None,
     max_iterations: int = 8,
     enhanced_logger=None,
-    qa_chains: dict = None,
 ) -> Dict[str, Any]:
     """
-    Real LangChain AgentExecutor with a genuine ReAct loop.
-    Falls back to hybrid_rag_query on error.
+    LangChain AgentExecutor with a genuine ReAct loop. The chat model is
+    ChatLiteLLM (same gateway, same key); the tools are bound to `tenant_id`.
+    Falls back to hybrid_rag_query (same tenant) if the agent itself breaks;
+    provider errors are not retried and propagate as LLMError.
     """
     from rag_service import build_agent_tools
 
-    if content_types is None:
-        content_types = ["text", "image", "audio", "video"]
+    model = resolve_model(model_name)
+    tools = build_agent_tools(
+        tenant_id=tenant_id,
+        content_types=content_types or ["text", "image", "audio", "video"],
+        top_k=top_k,
+        use_reranker=use_reranker,
+        use_query_rewriter=use_query_rewriter,
+    )
 
     try:
-        chat_llm = build_agent_llm(provider, model_name, api_key)
-
-        tools = build_agent_tools(
-            session_id=session_id,
-            content_types=content_types,
-            top_k=top_k,
-            use_reranker=use_reranker,
-            use_query_rewriter=use_query_rewriter,
-            namespace=namespace,
-            qa_chains=qa_chains or {},
-        )
-
-        system_prompt = get_domain_system_prompt(domain)
         prompt = CorePromptTemplate.from_template(
-            REACT_TEMPLATE.replace("{system_prompt}", system_prompt)
+            REACT_TEMPLATE.replace("{system_prompt}", get_domain_system_prompt(domain))
         )
-
-        agent = create_react_agent(llm=chat_llm, tools=tools, prompt=prompt)
-
-        def _handle_parse_error(error) -> str:
-            err_str = str(error)
-            if "Final Answer:" in err_str:
-                return err_str.split("Final Answer:")[-1].strip()
-            if "Invalid Format:" in err_str:
-                text = err_str.replace(
-                    "Invalid Format: Missing 'Action:' after 'Thought:'", ""
-                ).strip()
-                if len(text) > 20:
-                    return text
-            return "I encountered a formatting issue. Please try rephrasing your question."
-
+        react = create_react_agent(llm=get_chat_model(model), tools=tools, prompt=prompt)
+        # Non-streaming: one plain completion per step through the gateway.
+        agent = RunnableAgent(runnable=react, input_keys_arg=["input"],
+                              return_keys_arg=["output"], stream_runnable=False)
         executor = AgentExecutor(
             agent=agent,
             tools=tools,
-            verbose=True,
+            verbose=False,
             max_iterations=max_iterations,
             max_execution_time=60,
             handle_parsing_errors=_handle_parse_error,
             return_intermediate_steps=True,
         )
-
         result = executor.invoke({"input": query})
-        answer = result.get("output", "No answer produced.")
-        steps  = result.get("intermediate_steps", [])
-
-        explanation = (
-            f"Provider: {provider} | Model: {model_name}\n"
-            f"Domain: {domain} | Agent: LangChain ReAct\n"
-            f"Iterations: {len(steps)} | Top-K: {top_k} | "
-            f"Reranker: {use_reranker} | Query rewriter: {use_query_rewriter}\n\n"
-            f"Agent reasoning trace:\n"
-        )
-        for i, (action, observation) in enumerate(steps, 1):
-            explanation += (
-                f"\n── Step {i} ──────────────────────────\n"
-                f"Tool called : {action.tool}\n"
-                f"Tool input  : {action.tool_input}\n"
-                f"Observation : {str(observation)[:400]}\n"
-            )
-
-        if enhanced_logger:
-            enhanced_logger.log_query(
-                session_id, query, f"agent/{provider}/{model_name}", len(steps)
-            )
-
-        return {"answer": answer, "explanation": explanation, "success": True}
-
     except Exception as e:
-        logger.error(f"❌ LangChain agent error: {e}")
-        logger.info("⚠️ Falling back to hybrid_rag_query")
+        if _is_provider_error(e):
+            raise LLMError(f"{type(e).__name__}: {e}") from e
+        logger.error(f"❌ LangChain agent error: {e} — falling back to hybrid_rag_query")
         return hybrid_rag_query(
-            query=query, session_id=session_id, provider=provider,
-            model_name=model_name, domain=domain, api_key=api_key,
-            top_k=top_k, use_reranker=use_reranker,
-            use_query_rewriter=use_query_rewriter,
-            content_types=content_types,
+            query=query, tenant_id=tenant_id, model_name=model, domain=domain,
+            session_id=session_id, top_k=top_k, use_reranker=use_reranker,
+            use_query_rewriter=use_query_rewriter, content_types=content_types,
             enhanced_logger=enhanced_logger,
         )
+
+    answer = result.get("output") or "No answer produced."
+    steps  = result.get("intermediate_steps", [])
+
+    explanation = (
+        f"Model: {model}\n"
+        f"Domain: {domain} | Agent: LangChain ReAct\n"
+        f"Iterations: {len(steps)} | Top-K: {top_k} | "
+        f"Reranker: {use_reranker} | Query rewriter: {use_query_rewriter}\n\n"
+        f"Agent reasoning trace:\n"
+    )
+    for i, (action, observation) in enumerate(steps, 1):
+        explanation += (
+            f"\n── Step {i} ──────────────────────────\n"
+            f"Tool called : {action.tool}\n"
+            f"Tool input  : {action.tool_input}\n"
+            f"Observation : {str(observation)[:400]}\n"
+        )
+
+    if enhanced_logger:
+        enhanced_logger.log_query(tenant_id, session_id, query, f"agent/{model}", len(steps))
+
+    return {"answer": answer, "explanation": explanation, "success": True}
+
+
+def _is_provider_error(e: Exception) -> bool:
+    """LiteLLM raises subclasses of openai.APIError for provider failures."""
+    if isinstance(e, LLMError):
+        return True
+    try:
+        import litellm
+        return isinstance(e, (litellm.exceptions.APIError, litellm.exceptions.AuthenticationError,
+                              litellm.exceptions.RateLimitError, litellm.exceptions.Timeout,
+                              litellm.exceptions.APIConnectionError, litellm.exceptions.BadRequestError,
+                              litellm.exceptions.NotFoundError, litellm.exceptions.ServiceUnavailableError))
+    except Exception:
+        return False

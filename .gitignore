@@ -1,0 +1,35 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (SQLite, Qdrant embedded storage, uploads, temp)
+data/
+*.db
+*.sqlite3
+temp_uploads/
+uploads/
+tmp/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+venv-*/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

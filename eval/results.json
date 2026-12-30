@@ -1,0 +1,2991 @@
+{
+  "corpus_docs": 24,
+  "chunks": 24,
+  "questions": 50,
+  "question_types": {
+    "lexical": 25,
+    "semantic": 25
+  },
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "rrf_k": 60,
+  "rerank_candidates": 30,
+  "metrics": {
+    "dense": {
+      "all": {
+        "recall@1": 0.96,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.98
+      },
+      "lexical": {
+        "recall@1": 0.92,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.96
+      },
+      "semantic": {
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    },
+    "bm25": {
+      "all": {
+        "recall@1": 0.82,
+        "recall@3": 0.92,
+        "recall@5": 0.94,
+        "mrr": 0.871
+      },
+      "lexical": {
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "recall@1": 0.64,
+        "recall@3": 0.84,
+        "recall@5": 0.88,
+        "mrr": 0.741
+      }
+    },
+    "hybrid": {
+      "all": {
+        "recall@1": 0.9,
+        "recall@3": 0.98,
+        "recall@5": 0.98,
+        "mrr": 0.942
+      },
+      "lexical": {
+        "recall@1": 0.96,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.98
+      },
+      "semantic": {
+        "recall@1": 0.84,
+        "recall@3": 0.96,
+        "recall@5": 0.96,
+        "mrr": 0.904
+      }
+    },
+    "hybrid+rerank": {
+      "all": {
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      "lexical": {
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      "semantic": {
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "per_question": {
+    "dense": [
+      {
+        "id": "q01",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d13",
+          "d12",
+          "d19",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q02",
+        "type": "lexical",
+        "top5": [
+          "d02",
+          "d13",
+          "d08",
+          "d12",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q03",
+        "type": "lexical",
+        "top5": [
+          "d03",
+          "d15",
+          "d07",
+          "d17",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q04",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d16",
+          "d07",
+          "d01",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q05",
+        "type": "lexical",
+        "top5": [
+          "d05",
+          "d14",
+          "d16",
+          "d24",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q06",
+        "type": "lexical",
+        "top5": [
+          "d22",
+          "d06",
+          "d07",
+          "d15",
+          "d13"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q07",
+        "type": "lexical",
+        "top5": [
+          "d07",
+          "d17",
+          "d01",
+          "d15",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q08",
+        "type": "lexical",
+        "top5": [
+          "d08",
+          "d22",
+          "d19",
+          "d02",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q09",
+        "type": "lexical",
+        "top5": [
+          "d09",
+          "d15",
+          "d03",
+          "d11",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q10",
+        "type": "lexical",
+        "top5": [
+          "d11",
+          "d17",
+          "d23",
+          "d07",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q11",
+        "type": "lexical",
+        "top5": [
+          "d12",
+          "d18",
+          "d04",
+          "d02",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q12",
+        "type": "lexical",
+        "top5": [
+          "d13",
+          "d07",
+          "d14",
+          "d02",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q13",
+        "type": "lexical",
+        "top5": [
+          "d14",
+          "d17",
+          "d18",
+          "d01",
+          "d23"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q14",
+        "type": "lexical",
+        "top5": [
+          "d15",
+          "d03",
+          "d22",
+          "d17",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q15",
+        "type": "lexical",
+        "top5": [
+          "d16",
+          "d01",
+          "d14",
+          "d02",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q16",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d07",
+          "d11",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q17",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d07",
+          "d22",
+          "d16",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q18",
+        "type": "lexical",
+        "top5": [
+          "d18",
+          "d11",
+          "d22",
+          "d14",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q19",
+        "type": "lexical",
+        "top5": [
+          "d19",
+          "d24",
+          "d07",
+          "d05",
+          "d16"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q20",
+        "type": "lexical",
+        "top5": [
+          "d20",
+          "d07",
+          "d19",
+          "d16",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q21",
+        "type": "lexical",
+        "top5": [
+          "d22",
+          "d11",
+          "d08",
+          "d16",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q22",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d11",
+          "d14",
+          "d19",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q23",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d07",
+          "d11",
+          "d19"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q24",
+        "type": "lexical",
+        "top5": [
+          "d24",
+          "d19",
+          "d09",
+          "d05",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q25",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d12",
+          "d08",
+          "d18",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q26",
+        "type": "semantic",
+        "top5": [
+          "d03",
+          "d10",
+          "d15",
+          "d23",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q27",
+        "type": "semantic",
+        "top5": [
+          "d06",
+          "d03",
+          "d21",
+          "d23",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q28",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d02",
+          "d15",
+          "d23",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q29",
+        "type": "semantic",
+        "top5": [
+          "d21",
+          "d10",
+          "d02",
+          "d12",
+          "d13"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q30",
+        "type": "semantic",
+        "top5": [
+          "d01",
+          "d19",
+          "d20",
+          "d16",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q31",
+        "type": "semantic",
+        "top5": [
+          "d02",
+          "d18",
+          "d13",
+          "d14",
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q32",
+        "type": "semantic",
+        "top5": [
+          "d18",
+          "d02",
+          "d12",
+          "d14",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q33",
+        "type": "semantic",
+        "top5": [
+          "d07",
+          "d17",
+          "d13",
+          "d23",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q34",
+        "type": "semantic",
+        "top5": [
+          "d19",
+          "d24",
+          "d09",
+          "d20",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q35",
+        "type": "semantic",
+        "top5": [
+          "d20",
+          "d04",
+          "d05",
+          "d19",
+          "d16"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q36",
+        "type": "semantic",
+        "top5": [
+          "d09",
+          "d24",
+          "d14",
+          "d08",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q37",
+        "type": "semantic",
+        "top5": [
+          "d22",
+          "d08",
+          "d01",
+          "d04",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q38",
+        "type": "semantic",
+        "top5": [
+          "d12",
+          "d07",
+          "d20",
+          "d18",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q39",
+        "type": "semantic",
+        "top5": [
+          "d13",
+          "d14",
+          "d07",
+          "d02",
+          "d06"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q40",
+        "type": "semantic",
+        "top5": [
+          "d16",
+          "d05",
+          "d19",
+          "d22",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q41",
+        "type": "semantic",
+        "top5": [
+          "d15",
+          "d02",
+          "d21",
+          "d08",
+          "d10"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q42",
+        "type": "semantic",
+        "top5": [
+          "d14",
+          "d08",
+          "d12",
+          "d01",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q43",
+        "type": "semantic",
+        "top5": [
+          "d11",
+          "d08",
+          "d02",
+          "d18",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q44",
+        "type": "semantic",
+        "top5": [
+          "d08",
+          "d02",
+          "d22",
+          "d15",
+          "d11"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q45",
+        "type": "semantic",
+        "top5": [
+          "d05",
+          "d24",
+          "d16",
+          "d08",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q46",
+        "type": "semantic",
+        "top5": [
+          "d17",
+          "d12",
+          "d07",
+          "d23",
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q47",
+        "type": "semantic",
+        "top5": [
+          "d04",
+          "d12",
+          "d01",
+          "d18",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q48",
+        "type": "semantic",
+        "top5": [
+          "d24",
+          "d05",
+          "d19",
+          "d14",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q49",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d02",
+          "d19",
+          "d23",
+          "d11"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q50",
+        "type": "semantic",
+        "top5": [
+          "d03",
+          "d10",
+          "d13",
+          "d22",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    ],
+    "bm25": [
+      {
+        "id": "q01",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d20",
+          "d18"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q02",
+        "type": "lexical",
+        "top5": [
+          "d02",
+          "d20",
+          "d18"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q03",
+        "type": "lexical",
+        "top5": [
+          "d03",
+          "d17",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q04",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d19",
+          "d07",
+          "d13",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q05",
+        "type": "lexical",
+        "top5": [
+          "d05",
+          "d08",
+          "d12",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q06",
+        "type": "lexical",
+        "top5": [
+          "d06",
+          "d20",
+          "d18"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q07",
+        "type": "lexical",
+        "top5": [
+          "d07",
+          "d10",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q08",
+        "type": "lexical",
+        "top5": [
+          "d08",
+          "d23",
+          "d13",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q09",
+        "type": "lexical",
+        "top5": [
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q10",
+        "type": "lexical",
+        "top5": [
+          "d11"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q11",
+        "type": "lexical",
+        "top5": [
+          "d12",
+          "d02",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q12",
+        "type": "lexical",
+        "top5": [
+          "d13",
+          "d14",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q13",
+        "type": "lexical",
+        "top5": [
+          "d14",
+          "d23",
+          "d17",
+          "d15",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q14",
+        "type": "lexical",
+        "top5": [
+          "d15",
+          "d14",
+          "d05",
+          "d23",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q15",
+        "type": "lexical",
+        "top5": [
+          "d16",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q16",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d04",
+          "d11",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q17",
+        "type": "lexical",
+        "top5": [
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q18",
+        "type": "lexical",
+        "top5": [
+          "d18",
+          "d14",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q19",
+        "type": "lexical",
+        "top5": [
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q20",
+        "type": "lexical",
+        "top5": [
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q21",
+        "type": "lexical",
+        "top5": [
+          "d22",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q22",
+        "type": "lexical",
+        "top5": [
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q23",
+        "type": "lexical",
+        "top5": [
+          "d23",
+          "d17",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q24",
+        "type": "lexical",
+        "top5": [
+          "d24",
+          "d03",
+          "d05",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q25",
+        "type": "lexical",
+        "top5": [
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q26",
+        "type": "semantic",
+        "top5": [
+          "d15",
+          "d11",
+          "d17",
+          "d18",
+          "d03"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 0.0,
+        "recall@5": 1.0,
+        "mrr": 0.2
+      },
+      {
+        "id": "q27",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d02",
+          "d21",
+          "d08",
+          "d01"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 0.0,
+        "recall@5": 0.0,
+        "mrr": 0.0
+      },
+      {
+        "id": "q28",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d23",
+          "d04",
+          "d06",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q29",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d21",
+          "d13",
+          "d23"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q30",
+        "type": "semantic",
+        "top5": [
+          "d02",
+          "d01"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q31",
+        "type": "semantic",
+        "top5": [
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q32",
+        "type": "semantic",
+        "top5": [
+          "d06",
+          "d18"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q33",
+        "type": "semantic",
+        "top5": [
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q34",
+        "type": "semantic",
+        "top5": [
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q35",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d20"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q36",
+        "type": "semantic",
+        "top5": [
+          "d09",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q37",
+        "type": "semantic",
+        "top5": [
+          "d22",
+          "d10"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q38",
+        "type": "semantic",
+        "top5": [
+          "d12",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q39",
+        "type": "semantic",
+        "top5": [
+          "d13",
+          "d11",
+          "d19",
+          "d09",
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q40",
+        "type": "semantic",
+        "top5": [
+          "d12",
+          "d08",
+          "d16"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.3333333333333333
+      },
+      {
+        "id": "q41",
+        "type": "semantic",
+        "top5": [
+          "d08"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 0.0,
+        "recall@5": 0.0,
+        "mrr": 0.0
+      },
+      {
+        "id": "q42",
+        "type": "semantic",
+        "top5": [
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q43",
+        "type": "semantic",
+        "top5": [
+          "d11",
+          "d21",
+          "d02",
+          "d24",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q44",
+        "type": "semantic",
+        "top5": [
+          "d08",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q45",
+        "type": "semantic",
+        "top5": [
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q46",
+        "type": "semantic",
+        "top5": [
+          "d17",
+          "d03",
+          "d04",
+          "d20",
+          "d18"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q47",
+        "type": "semantic",
+        "top5": [
+          "d04",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q48",
+        "type": "semantic",
+        "top5": [
+          "d13"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 0.0,
+        "recall@5": 0.0,
+        "mrr": 0.0
+      },
+      {
+        "id": "q49",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d04",
+          "d20",
+          "d05",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q50",
+        "type": "semantic",
+        "top5": [
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    ],
+    "hybrid": [
+      {
+        "id": "q01",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d20",
+          "d18",
+          "d13",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q02",
+        "type": "lexical",
+        "top5": [
+          "d02",
+          "d18",
+          "d20",
+          "d13",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q03",
+        "type": "lexical",
+        "top5": [
+          "d03",
+          "d17",
+          "d21",
+          "d15",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q04",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d07",
+          "d01",
+          "d19",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q05",
+        "type": "lexical",
+        "top5": [
+          "d05",
+          "d12",
+          "d08",
+          "d04",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q06",
+        "type": "lexical",
+        "top5": [
+          "d06",
+          "d18",
+          "d20",
+          "d22",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q07",
+        "type": "lexical",
+        "top5": [
+          "d07",
+          "d17",
+          "d10",
+          "d01",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q08",
+        "type": "lexical",
+        "top5": [
+          "d08",
+          "d13",
+          "d23",
+          "d17",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q09",
+        "type": "lexical",
+        "top5": [
+          "d09",
+          "d15",
+          "d03",
+          "d11",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q10",
+        "type": "lexical",
+        "top5": [
+          "d11",
+          "d17",
+          "d23",
+          "d07",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q11",
+        "type": "lexical",
+        "top5": [
+          "d12",
+          "d02",
+          "d04",
+          "d18",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q12",
+        "type": "lexical",
+        "top5": [
+          "d13",
+          "d07",
+          "d14",
+          "d02",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q13",
+        "type": "lexical",
+        "top5": [
+          "d14",
+          "d17",
+          "d23",
+          "d13",
+          "d12"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q14",
+        "type": "lexical",
+        "top5": [
+          "d15",
+          "d17",
+          "d23",
+          "d14",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q15",
+        "type": "lexical",
+        "top5": [
+          "d16",
+          "d12",
+          "d01",
+          "d14",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q16",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d11",
+          "d03",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q17",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d07",
+          "d22",
+          "d16",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q18",
+        "type": "lexical",
+        "top5": [
+          "d18",
+          "d14",
+          "d19",
+          "d11",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q19",
+        "type": "lexical",
+        "top5": [
+          "d19",
+          "d24",
+          "d07",
+          "d05",
+          "d16"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q20",
+        "type": "lexical",
+        "top5": [
+          "d20",
+          "d07",
+          "d19",
+          "d16",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q21",
+        "type": "lexical",
+        "top5": [
+          "d22",
+          "d15",
+          "d11",
+          "d08",
+          "d16"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q22",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d11",
+          "d14",
+          "d19",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q23",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d12",
+          "d07",
+          "d11"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q24",
+        "type": "lexical",
+        "top5": [
+          "d24",
+          "d03",
+          "d05",
+          "d17",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q25",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d12",
+          "d08",
+          "d18",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q26",
+        "type": "semantic",
+        "top5": [
+          "d15",
+          "d03",
+          "d17",
+          "d18",
+          "d11"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q27",
+        "type": "semantic",
+        "top5": [
+          "d21",
+          "d10",
+          "d01",
+          "d02",
+          "d04"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 0.0,
+        "recall@5": 0.0,
+        "mrr": 0.1111111111111111
+      },
+      {
+        "id": "q28",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d23",
+          "d21",
+          "d06",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q29",
+        "type": "semantic",
+        "top5": [
+          "d21",
+          "d10",
+          "d13",
+          "d23",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q30",
+        "type": "semantic",
+        "top5": [
+          "d01",
+          "d02",
+          "d19",
+          "d20",
+          "d16"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q31",
+        "type": "semantic",
+        "top5": [
+          "d02",
+          "d18",
+          "d13",
+          "d14",
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q32",
+        "type": "semantic",
+        "top5": [
+          "d18",
+          "d06",
+          "d02",
+          "d12",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q33",
+        "type": "semantic",
+        "top5": [
+          "d07",
+          "d17",
+          "d13",
+          "d23",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q34",
+        "type": "semantic",
+        "top5": [
+          "d19",
+          "d24",
+          "d09",
+          "d20",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q35",
+        "type": "semantic",
+        "top5": [
+          "d20",
+          "d10",
+          "d04",
+          "d05",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q36",
+        "type": "semantic",
+        "top5": [
+          "d09",
+          "d17",
+          "d24",
+          "d14",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q37",
+        "type": "semantic",
+        "top5": [
+          "d22",
+          "d10",
+          "d08",
+          "d01",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q38",
+        "type": "semantic",
+        "top5": [
+          "d12",
+          "d07",
+          "d20",
+          "d18",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q39",
+        "type": "semantic",
+        "top5": [
+          "d13",
+          "d01",
+          "d19",
+          "d11",
+          "d09"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q40",
+        "type": "semantic",
+        "top5": [
+          "d16",
+          "d08",
+          "d12",
+          "d05",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q41",
+        "type": "semantic",
+        "top5": [
+          "d08",
+          "d15",
+          "d02",
+          "d21",
+          "d10"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q42",
+        "type": "semantic",
+        "top5": [
+          "d14",
+          "d08",
+          "d12",
+          "d01",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q43",
+        "type": "semantic",
+        "top5": [
+          "d11",
+          "d02",
+          "d08",
+          "d24",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q44",
+        "type": "semantic",
+        "top5": [
+          "d08",
+          "d05",
+          "d02",
+          "d22",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q45",
+        "type": "semantic",
+        "top5": [
+          "d05",
+          "d24",
+          "d16",
+          "d08",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q46",
+        "type": "semantic",
+        "top5": [
+          "d17",
+          "d03",
+          "d18",
+          "d04",
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q47",
+        "type": "semantic",
+        "top5": [
+          "d04",
+          "d12",
+          "d01",
+          "d18",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q48",
+        "type": "semantic",
+        "top5": [
+          "d13",
+          "d24",
+          "d05",
+          "d19",
+          "d14"
+        ],
+        "recall@1": 0.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.5
+      },
+      {
+        "id": "q49",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d20",
+          "d23",
+          "d15",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q50",
+        "type": "semantic",
+        "top5": [
+          "d03",
+          "d10",
+          "d13",
+          "d22",
+          "d14"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    ],
+    "hybrid+rerank": [
+      {
+        "id": "q01",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d20",
+          "d22",
+          "d05",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q02",
+        "type": "lexical",
+        "top5": [
+          "d02",
+          "d04",
+          "d13",
+          "d05",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q03",
+        "type": "lexical",
+        "top5": [
+          "d03",
+          "d21",
+          "d06",
+          "d17",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q04",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d07",
+          "d16",
+          "d01",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q05",
+        "type": "lexical",
+        "top5": [
+          "d05",
+          "d24",
+          "d06",
+          "d21",
+          "d03"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q06",
+        "type": "lexical",
+        "top5": [
+          "d06",
+          "d04",
+          "d20",
+          "d15",
+          "d18"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q07",
+        "type": "lexical",
+        "top5": [
+          "d07",
+          "d17",
+          "d14",
+          "d04",
+          "d11"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q08",
+        "type": "lexical",
+        "top5": [
+          "d08",
+          "d17",
+          "d04",
+          "d05",
+          "d23"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q09",
+        "type": "lexical",
+        "top5": [
+          "d09",
+          "d19",
+          "d15",
+          "d04",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q10",
+        "type": "lexical",
+        "top5": [
+          "d11",
+          "d04",
+          "d05",
+          "d24",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q11",
+        "type": "lexical",
+        "top5": [
+          "d12",
+          "d04",
+          "d05",
+          "d02",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q12",
+        "type": "lexical",
+        "top5": [
+          "d13",
+          "d14",
+          "d07",
+          "d02",
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q13",
+        "type": "lexical",
+        "top5": [
+          "d14",
+          "d07",
+          "d17",
+          "d22",
+          "d13"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q14",
+        "type": "lexical",
+        "top5": [
+          "d15",
+          "d21",
+          "d03",
+          "d17",
+          "d11"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q15",
+        "type": "lexical",
+        "top5": [
+          "d16",
+          "d12",
+          "d05",
+          "d04",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q16",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d23",
+          "d11",
+          "d24",
+          "d07"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q17",
+        "type": "lexical",
+        "top5": [
+          "d17",
+          "d04",
+          "d07",
+          "d19",
+          "d06"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q18",
+        "type": "lexical",
+        "top5": [
+          "d18",
+          "d11",
+          "d15",
+          "d04",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q19",
+        "type": "lexical",
+        "top5": [
+          "d19",
+          "d05",
+          "d04",
+          "d01",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q20",
+        "type": "lexical",
+        "top5": [
+          "d20",
+          "d13",
+          "d17",
+          "d04",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q21",
+        "type": "lexical",
+        "top5": [
+          "d22",
+          "d14",
+          "d05",
+          "d04",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q22",
+        "type": "lexical",
+        "top5": [
+          "d01",
+          "d05",
+          "d24",
+          "d04",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q23",
+        "type": "lexical",
+        "top5": [
+          "d23",
+          "d17",
+          "d11",
+          "d24",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q24",
+        "type": "lexical",
+        "top5": [
+          "d24",
+          "d05",
+          "d04",
+          "d02",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q25",
+        "type": "lexical",
+        "top5": [
+          "d04",
+          "d12",
+          "d02",
+          "d21",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q26",
+        "type": "semantic",
+        "top5": [
+          "d03",
+          "d10",
+          "d21",
+          "d06",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q27",
+        "type": "semantic",
+        "top5": [
+          "d06",
+          "d21",
+          "d10",
+          "d03",
+          "d15"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q28",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d21",
+          "d15",
+          "d06",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q29",
+        "type": "semantic",
+        "top5": [
+          "d21",
+          "d06",
+          "d10",
+          "d05",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q30",
+        "type": "semantic",
+        "top5": [
+          "d01",
+          "d04",
+          "d02",
+          "d22",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q31",
+        "type": "semantic",
+        "top5": [
+          "d02",
+          "d04",
+          "d05",
+          "d20",
+          "d06"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q32",
+        "type": "semantic",
+        "top5": [
+          "d18",
+          "d05",
+          "d04",
+          "d20",
+          "d19"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q33",
+        "type": "semantic",
+        "top5": [
+          "d07",
+          "d04",
+          "d24",
+          "d05",
+          "d17"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q34",
+        "type": "semantic",
+        "top5": [
+          "d19",
+          "d24",
+          "d05",
+          "d04",
+          "d22"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q35",
+        "type": "semantic",
+        "top5": [
+          "d20",
+          "d04",
+          "d02",
+          "d05",
+          "d08"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q36",
+        "type": "semantic",
+        "top5": [
+          "d09",
+          "d05",
+          "d24",
+          "d20",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q37",
+        "type": "semantic",
+        "top5": [
+          "d22",
+          "d04",
+          "d05",
+          "d24",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q38",
+        "type": "semantic",
+        "top5": [
+          "d12",
+          "d04",
+          "d02",
+          "d20",
+          "d06"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q39",
+        "type": "semantic",
+        "top5": [
+          "d13",
+          "d14",
+          "d07",
+          "d02",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q40",
+        "type": "semantic",
+        "top5": [
+          "d16",
+          "d05",
+          "d04",
+          "d24",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q41",
+        "type": "semantic",
+        "top5": [
+          "d15",
+          "d05",
+          "d04",
+          "d19",
+          "d01"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q42",
+        "type": "semantic",
+        "top5": [
+          "d14",
+          "d04",
+          "d21",
+          "d20",
+          "d05"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q43",
+        "type": "semantic",
+        "top5": [
+          "d11",
+          "d04",
+          "d02",
+          "d21",
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q44",
+        "type": "semantic",
+        "top5": [
+          "d08",
+          "d05",
+          "d19",
+          "d24",
+          "d04"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q45",
+        "type": "semantic",
+        "top5": [
+          "d05",
+          "d24",
+          "d16",
+          "d04",
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q46",
+        "type": "semantic",
+        "top5": [
+          "d17",
+          "d03",
+          "d04",
+          "d05",
+          "d24"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q47",
+        "type": "semantic",
+        "top5": [
+          "d04",
+          "d12",
+          "d05",
+          "d24",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q48",
+        "type": "semantic",
+        "top5": [
+          "d24",
+          "d05",
+          "d22",
+          "d04",
+          "d21"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q49",
+        "type": "semantic",
+        "top5": [
+          "d10",
+          "d21",
+          "d15",
+          "d05",
+          "d20"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      },
+      {
+        "id": "q50",
+        "type": "semantic",
+        "top5": [
+          "d03",
+          "d05",
+          "d20",
+          "d24",
+          "d02"
+        ],
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    ]
+  }
+}

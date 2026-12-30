@@ -1,0 +1,9 @@
+# Lenient on purpose: catch real bugs (undefined names, unused imports, syntax),
+# don't fight the existing aligned/compact code style.
+line-length = 130
+target-version = "py311"
+extend-exclude = ["frontend/static", "frontend/templates"]
+
+[lint]
+select = ["E9", "F", "E7", "B006", "B008"]
+ignore = ["E701", "E702", "E731", "B008"]

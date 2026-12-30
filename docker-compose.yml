@@ -1,0 +1,90 @@
+# docker compose up --build                 → qdrant + backend + frontend
+# docker compose --profile voice up --build → also the optional Twilio voice server
+#
+# Requires a .env (copy .env.example) with at least: one LLM key, JWT_SECRET, SECRET_KEY.
+
+x-app: &app
+  build: .
+  image: vexigent:latest
+  env_file: .env
+  restart: unless-stopped
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # the qdrant image has bash but no curl/wget
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    <<: *app
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+    working_dir: /app/backend
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      DATA_DIR: /data
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    volumes:
+      - app_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  frontend:
+    <<: *app
+    command: ["gunicorn", "--workers", "2", "--bind", "0.0.0.0:7860", "--timeout", "180", "app:app"]
+    working_dir: /app/frontend
+    environment:
+      API_URL: http://backend:8000
+      VOICE_SERVER_URL: http://voice:5000
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+    ports:
+      - "7860:7860"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:7860/login', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  voice:
+    <<: *app
+    profiles: ["voice"]
+    # one worker: call state is kept in memory
+    command: ["gunicorn", "--workers", "1", "--threads", "8", "--bind", "0.0.0.0:5000", "twilio_server:app"]
+    working_dir: /app/voice
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      DATA_DIR: /data
+    volumes:
+      - app_data:/data
+    ports:
+      - "5000:5000"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  qdrant_data:
+  app_data:

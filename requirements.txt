@@ -1,43 +1,50 @@
+# Pinned, tested together (Python 3.11). See requirements-dev.txt for test/lint tools.
+#
+# torch is NOT pinned here on purpose: install the build that matches your
+# hardware first (the Dockerfile installs the CPU wheel), e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+
 # Web frameworks
-fastapi
-uvicorn[standard]
-flask
-python-multipart
-# LLM provider SDKs
-openai
-anthropic
-google-generativeai
-# LangChain core + integrations
-langchain
-langchain-core
-langchain-community
-langchain-openai
-langchain-anthropic
-langchain-google-genai
-langchain-pinecone
-langchain-huggingface
-# Vector database
-pinecone
-pinecone-client
-# Embeddings + ML
-sentence-transformers
-torch
-transformers
-# Audio processing
-openai-whisper
-pydub
-librosa
-numpy
-# Image / video processing
-Pillow
-opencv-python
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+flask==3.1.3
+gunicorn==23.0.0        # production WSGI server for the frontend / voice (Linux)
+werkzeug==3.1.9
+python-multipart==0.0.37
+requests==2.34.2
+pydantic==2.14.4
+python-dotenv==1.2.5
+PyJWT==2.15.1
+
+# LLM gateway — one key, any provider (OpenRouter / OpenAI / Anthropic / Gemini / Ollama ...)
+litellm==1.116.0
+
+# LangChain (ReAct agent + loaders + splitters)
+langchain==0.3.30
+langchain-core==0.3.86
+langchain-community==0.3.31
+langchain-text-splitters==0.3.11
+langchain-litellm==0.2.3      # ChatLiteLLM for the ReAct agent
+
+# Vector store + retrieval
+qdrant-client==1.21.0
+sentence-transformers==3.4.1
+transformers==4.48.0
+snowballstemmer==3.2.1
+numpy==1.26.4
+
 # Document loaders
-pypdf
-boto3
-# Twilio (voice server)
-twilio
-# Utilities
-python-dotenv
-requests
-pydantic
-urllib3
+pypdf==7.4.2
+docx2txt==0.10
+beautifulsoup4==4.15.0
+
+# Audio / image / video (ffmpeg must be installed on the system)
+openai-whisper==20250625
+pydub==0.25.1
+librosa==0.11.0
+pillow==11.0.0
+opencv-python-headless==4.10.0.84
+
+# Optional integrations
+boto3==1.45.10          # admin-only /s3/ ingestion
+twilio==9.14.1          # optional voice add-on (voice/)

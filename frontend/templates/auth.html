@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Vexigent — {% if mode == 'login' %}Sign In{% else %}Create Account{% endif %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+</head>
+<body>
+<div class="auth-bg">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+</div>
+
+<div class="auth-card">
+  <div class="auth-logo">
+    <div class="auth-logo-icon"><img src="{{ url_for('static', filename='img/logo-auth.png') }}" style="width:100%;max-width:160px;height:auto;display:block;border-radius:24px;" alt="Vexigent"></div>
+    <div class="auth-logo-text">
+      <h1>Vexigent</h1>
+      <p>Hybrid RAG assistant</p>
+    </div>
+  </div>
+
+  {% if mode == 'login' %}
+  <div class="auth-title">Welcome back</div>
+  <div class="auth-sub">Sign in to your account to continue</div>
+  {% else %}
+  <div class="auth-title">Create account</div>
+  <div class="auth-sub">Start building your personal knowledge base</div>
+  {% endif %}
+
+  <div class="error-msg"   id="err-msg"></div>
+  <div class="success-msg" id="ok-msg"></div>
+
+  {% if mode == 'register' %}
+  <div class="form-group">
+    <label for="username">Full name</label>
+    <input id="username" type="text" placeholder="John Smith" autocomplete="name"/>
+  </div>
+  {% endif %}
+
+  <div class="form-group">
+    <label for="email">Email address</label>
+    <input id="email" type="email" placeholder="you@example.com" autocomplete="email"/>
+  </div>
+
+  <div class="form-group">
+    <label for="password">Password</label>
+    <div class="input-icon-wrap">
+      <input id="password" type="password" placeholder="••••••••" autocomplete="{% if mode == 'login' %}current-password{% else %}new-password{% endif %}"/>
+      <button class="toggle-pw" type="button" onclick="togglePw()" title="Show/hide password">
+        <svg id="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <button class="btn-primary" id="submit-btn" onclick="handleSubmit()">
+    {% if mode == 'login' %}Sign In{% else %}Create Account{% endif %}
+  </button>
+
+  <div class="auth-switch">
+    {% if mode == 'login' %}
+      Don't have an account? <a href="/register">Sign up</a>
+    {% else %}
+      Already have an account? <a href="/login">Sign in</a>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const MODE = '{{ mode }}';
+
+function showErr(msg) {
+  const el = document.getElementById('err-msg');
+  el.textContent = msg; el.style.display = 'block';
+  document.getElementById('ok-msg').style.display = 'none';
+}
+function showOk(msg) {
+  const el = document.getElementById('ok-msg');
+  el.textContent = msg; el.style.display = 'block';
+  document.getElementById('err-msg').style.display = 'none';
+}
+function togglePw() {
+  const inp = document.getElementById('password');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+// Allow Enter key to submit
+document.addEventListener('keydown', e => { if (e.key === 'Enter') handleSubmit(); });
+
+async function handleSubmit() {
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.textContent = MODE === 'login' ? 'Signing in…' : 'Creating account…';
+
+  const email    = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const username = MODE === 'register'
+    ? (document.getElementById('username')?.value.trim() || '')
+    : null;
+
+  if (!email || !password || (MODE === 'register' && !username)) {
+    showErr('Please fill in all fields.');
+    btn.disabled = false;
+    btn.textContent = MODE === 'login' ? 'Sign In' : 'Create Account';
+    return;
+  }
+
+  const endpoint = MODE === 'login' ? '/api/auth/login' : '/api/auth/register';
+  const body     = MODE === 'login'
+    ? { email, password }
+    : { username, email, password };
+
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      showOk(MODE === 'login' ? 'Signed in! Redirecting…' : 'Account created! Redirecting…');
+      setTimeout(() => { window.location.href = '/'; }, 600);
+    } else {
+      showErr(data.error || 'Something went wrong');
+      btn.disabled = false;
+      btn.textContent = MODE === 'login' ? 'Sign In' : 'Create Account';
+    }
+  } catch(e) {
+    showErr('Network error — is the server running?');
+    btn.disabled = false;
+    btn.textContent = MODE === 'login' ? 'Sign In' : 'Create Account';
+  }
+}
+</script>
+</body>
+</html>

@@ -1,31 +1,25 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square&logo=python" alt="Python">
+  <img src="https://img.shields.io/badge/Python-3.11-blue?style=flat-square&logo=python" alt="Python">
   <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/Flask-Frontend-black?style=flat-square&logo=flask" alt="Flask">
-  <img src="https://img.shields.io/badge/Pinecone-Vector%20Store-6c47ff?style=flat-square" alt="Pinecone">
-  <img src="https://img.shields.io/badge/OpenAI-Whisper%20%7C%20GPT--4o-74aa9c?style=flat-square&logo=openai" alt="OpenAI">
-  <img src="https://img.shields.io/badge/Claude-Anthropic-D97757?style=flat-square&logo=claude&logoColor=white" alt="Claude">
-  <img src="https://img.shields.io/badge/Gemini-Google-8E75B2?style=flat-square&logo=google%20gemini&logoColor=white" alt="Gemini">
-  <img src="https://img.shields.io/badge/Twilio-Voice-F22F46?style=flat-square&logo=twilio" alt="Twilio">
-  <img src="https://img.shields.io/badge/LangChain-Agents-1C3C3C?style=flat-square&logo=langchain" alt="LangChain">
-  <img src="https://img.shields.io/badge/HuggingFace-Embeddings-FFD21E?style=flat-square&logo=huggingface" alt="HuggingFace">
+  <img src="https://img.shields.io/badge/Qdrant-Hybrid%20Search-DC244C?style=flat-square" alt="Qdrant">
+  <img src="https://img.shields.io/badge/LiteLLM-One%20Gateway-6c47ff?style=flat-square" alt="LiteLLM">
+  <img src="https://img.shields.io/badge/LangChain-ReAct%20Agent-1C3C3C?style=flat-square&logo=langchain" alt="LangChain">
+  <img src="https://img.shields.io/badge/HuggingFace-MiniLM%20%2B%20Cross--Encoder-FFD21E?style=flat-square&logo=huggingface" alt="HuggingFace">
+  <img src="https://img.shields.io/badge/Twilio-Optional%20Voice-F22F46?style=flat-square&logo=twilio" alt="Twilio">
 </p>
-
-
 
 # Vexigent Platform
-![Status](https://img.shields.io/badge/Status-Continuously%20Updated-00e5ff?style=for-the-badge)
-![Build](https://img.shields.io/badge/Build-In%20Progress-f59e0b?style=for-the-badge)
-![Contributions](https://img.shields.io/badge/Contributions-Welcome-10b981?style=for-the-badge)
 
-> ⚠️ **This project is under active development.** Features are continuously being added and improved. 
-> Check back regularly for updates.
+[![CI](https://github.com/AhmedAslam28/Vexigent---Hybrid-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmedAslam28/Vexigent---Hybrid-RAG/actions/workflows/ci.yml)
+![Status](https://img.shields.io/badge/Status-Continuously%20Updated-00e5ff?style=for-the-badge)
+
 <p align="center">
-  <img src="assets/NEWFLOGO1.png" alt="Indian Sign Language Overview" width="400">
+  <img src="assets/NEWFLOGO1.png" alt="Vexigent logo" width="400">
 </p>
 
-**Multimodal AI document-query platform with voice call support.**  
-Upload PDFs, images, audio, and video → query them with GPT-4o, Claude, or Gemini → get answers via chat with a live AI phone call support.
+**Multimodal document-intelligence platform with hybrid retrieval, per-user isolation and optional voice support.**
+Upload PDFs, Word/text files, images, audio and video → ask questions in chat (single-shot RAG or a ReAct agent) → optionally get a phone call from an AI support agent.
 
 Built by **Ahmed Aslam**
 
@@ -37,307 +31,252 @@ Built by **Ahmed Aslam**
 
 ---
 
-## Project Structure
+## What "Hybrid" means here
 
-```
-project/
-├── backend/
-│   ├── main.py           FastAPI routes (upload, query, auth, session)
-│   ├── llm_service.py    LLM wrappers + hybrid RAG query engine
-│   ├── rag_service.py    Embeddings, Pinecone vector store, RAG retrieval
-│   ├── media_utils.py    Image / audio / video processing (Whisper, GPT-4o vision)
-│   └── config.py         Env vars, constants, domain prompts, model catalogue
-│
-├── voice/
-│   └── twilio_server.py  AI phone-support server (Twilio + RAG + GPT-4o)
-│
-├── frontend/
-│   └── app.py            Flask web UI (chat, upload, model selector, call widget)
-│
-├── .env                  Environment variables (fill this in — never commit)
-├── requirements.txt      Python dependencies
-└── README.md
-```
+**Hybrid = dense + lexical retrieval fused with Reciprocal Rank Fusion (RRF).**
+
+* **Dense**: `all-MiniLM-L6-v2` sentence embeddings (cosine) — finds paraphrases.
+* **Lexical**: BM25 over hashed terms, stored as Qdrant sparse vectors with the IDF
+  modifier — finds exact identifiers, codes and names (`ZV-338`, `CVE-2031-55102`).
+* **RRF**: `score(d) = Σ 1 / (60 + rank_d)` over both ranked lists.
+* **Rerank** (on by default): the top 30 fused candidates are re-scored by the
+  `ms-marco-MiniLM-L-6-v2` cross-encoder.
+
+Everything above runs locally on open models. The only paid dependency is **one LLM key**.
 
 ---
 
-## How It Works
+## One key
 
-```
-User uploads file
-      │
-      ▼
-media_utils.py          Parse image / audio / video / PDF
-      │
-      ▼
-rag_service.py          Chunk → embed (MiniLM) → store in Pinecone
-      │
-User asks a question
-      │
-      ▼
-rag_service.py          Embed query → similarity search → top-K chunks
-      │
-      ▼
-llm_service.py          Domain system prompt + context + question → LLM
-      │
-      ▼
-Answer returned to frontend (chat) or spoken via Twilio (voice)
-```
+All LLM calls (chat answers, the ReAct agent, query rewriting, image and video-frame
+captioning, video narrative stitching, the voice agent) go through one gateway,
+[`backend/llm_gateway.py`](backend/llm_gateway.py), built on [LiteLLM](https://docs.litellm.ai).
+A model is just a string:
 
----
-
-## Prerequisites
-
-- Python 3.10 or later
-- A [Pinecone](https://www.pinecone.io) account (free tier works)
-- An [OpenAI](https://platform.openai.com) API key (required)
-- Optionally: Anthropic, Google AI, and Twilio accounts
-- [ngrok](https://ngrok.com) (only needed for the voice server)
-
----
-
-## Installation
-
-### 1. Clone the repository
-
-```bash
-git clone <your-repo-url>
-cd project
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
-python -m venv venv
-
-# macOS / Linux
-source venv/bin/activate
-
-# Windows
-venv\Scripts\activate
-```
-
-### 3. Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-> **Note — ffmpeg required for audio/video:**  
-> Whisper and pydub need ffmpeg installed on your system.  
-> macOS: `brew install ffmpeg`  
-> Ubuntu: `sudo apt install ffmpeg`  
-> Windows: download from https://ffmpeg.org/download.html and add to PATH.
-
----
-
-## Configuration
-
-Copy `.env` and fill in your credentials:
-
-```bash
-cp .env .env.local     # optional: keep a local copy
-```
-
-Open `.env` and set at minimum:
-
-```
+```env
 OPENAI_API_KEY=sk-...
-PINECONE_API_KEY=pcsk_...
+LLM_MODEL=openai/gpt-6-luna
+VISION_MODEL=openai/gpt-6-luna
+LLM_REASONING_EFFORT=none        # reasoning models take an effort level, not temperature
 ```
 
-All other keys are optional and unlock additional providers or features.
+Want several vendors behind one key? Use OpenRouter: `OPENROUTER_API_KEY` +
+`LLM_MODEL=openrouter/<vendor>/<model>` and list the options in `LLM_MODEL_CHOICES`. Fully local?
+`LLM_MODEL=ollama/llama3.1` + `LLM_API_BASE=http://localhost:11434`.
+Users pick from `LLM_MODEL_CHOICES` in the UI; keys never leave the server.
 
-### Key environment variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `OPENAI_API_KEY` | ✅ Yes | Powers embeddings, GPT-4o, query rewriting |
-| `PINECONE_API_KEY` | ✅ Yes | Vector storage for all uploaded content |
-| `ANTHROPIC_API_KEY` | Optional | Enables Claude models in the UI |
-| `GOOGLE_API_KEY` | Optional | Enables Gemini models in the UI |
-| `TWILIO_ACCOUNT_SID` | Voice only | Twilio account identifier |
-| `TWILIO_AUTH_TOKEN` | Voice only | Twilio auth token |
-| `TWILIO_PHONE_NUMBER` | Voice only | Your Twilio number in E.164 format |
-| `PUBLIC_URL` | Voice only | Your ngrok HTTPS URL |
-| `ESCALATION_NUMBER` | Optional | Human fallback number for phone calls |
-| `API_URL` | Frontend | Where FastAPI backend is running (default: `http://127.0.0.1:8000`) |
-| `SECRET_KEY` | Frontend | Flask session secret — change in production |
+The vector store (Qdrant) is self-hosted or embedded, so it needs no key either.
+Twilio is only needed for the optional voice add-on.
 
 ---
 
-## Running the Platform
+## Architecture
 
-You need to run up to three servers depending on which features you want.
+```mermaid
+flowchart LR
+    U[Browser] -->|session cookie| FE[Flask UI<br/>frontend/]
+    FE -->|Bearer JWT| API[FastAPI<br/>backend/main.py]
 
-### Step 1 — Start the FastAPI backend
+    subgraph Backend
+      API --> AUTH[auth.py<br/>JWT → tenant_id]
+      API -->|BackgroundTasks| ING[Ingestion<br/>loaders · Whisper · vision]
+      ING --> CH[Sentence/token-aware chunking]
+      CH --> EMB[MiniLM dense + BM25 sparse]
+      API --> RET[retrieve&#40;tenant_id&#41;]
+      RET --> RRF[RRF fusion] --> RR[Cross-encoder rerank]
+      API --> AG[ReAct agent<br/>tenant-bound tools]
+      API --> GW[llm_gateway.py<br/>LiteLLM]
+      ING --> GW
+      AG --> GW
+      META[(SQLite<br/>users · files)]
+    end
 
-```bash
-cd backend
-uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+    EMB --> Q[(Qdrant<br/>1 collection<br/>dense + bm25 vectors)]
+    RET --> Q
+    GW --> LLM[(Any LLM provider<br/>ONE key)]
+
+    subgraph Optional
+      V[voice/twilio_server.py] --> RET
+      V --> GW
+      TW[Twilio] -->|signed webhooks| V
+    end
 ```
 
-The API will be available at `http://127.0.0.1:8000`.  
-Interactive docs: `http://127.0.0.1:8000/docs`
+Key properties:
 
-### Step 2 — Start the Flask frontend
+* **Real tenant isolation.** Login returns a server-signed JWT. A FastAPI dependency
+  turns it into `tenant_id`; every Qdrant search, scroll, count and delete filters on
+  `tenant_id` server-side, and the agent's tools are closures bound to one tenant.
+  The client can't pass a namespace and there is no shared fallback index.
+* **One collection.** Every chunk of every modality lives in one Qdrant collection
+  with payload `tenant_id, modality, file_id, filename, text, page / timestamps`.
+  File listings come from a small SQLite `files` table.
+* **Background ingestion** with per-file status (`queued → parsing → chunking →
+  indexing → indexed | error`) and a bounded worker semaphore. Uploaded files and
+  extracted video frames are deleted after indexing.
+* **Errors are errors.** Provider failures return HTTP 502, never an answer string
+  with `success: true`.
 
-In a new terminal:
-
-```bash
-cd frontend
-python app.py
-```
-
-Open your browser at `http://127.0.0.1:7860`.
-
-### Step 3 (optional) — Start the voice server
-
-In another terminal:
-
-```bash
-# Expose port 5000 to the internet via ngrok
-ngrok http 5000
-```
-
-Copy the `https://...ngrok.io` URL and set it as `PUBLIC_URL` in your `.env`.
-
-Then start the Twilio server:
-
-```bash
-cd voice
-python twilio_server.py
-```
-
-In your [Twilio Console](https://console.twilio.com), set your phone number's voice webhook to:
+### Project structure
 
 ```
-https://your-ngrok-subdomain.ngrok.io/voice-welcome
+backend/
+  main.py          FastAPI routes (auth, upload, query, agent, files, reset)
+  auth.py          werkzeug password hashing, PyJWT tokens, tenant dependency
+  db.py            SQLite: users + per-tenant file records / upload status
+  llm_gateway.py   the single LiteLLM gateway (chat, JSON, vision, agent model)
+  llm_service.py   hybrid_rag_query + LangChain ReAct agent
+  rag_service.py   MiniLM embeddings, Qdrant hybrid store, chunking, rerank, agent tools
+  hybrid.py        BM25 sparse vectors + Reciprocal Rank Fusion
+  loaders.py       per-extension loaders (PDF, DOCX, TXT/MD/JSON, CSV, HTML)
+  media_utils.py   Whisper transcription, vision captions, video frames
+  security.py      SSRF-safe fetcher, upload sanitisation
+  config.py        env vars, domain prompts, model catalogue
+frontend/
+  app.py           Flask proxy + auth session
+  templates/       auth.html, index.html
+  static/          css/, js/app.js, img/
+voice/             OPTIONAL Twilio voice server + knowledge-base indexer
+eval/              retrieval benchmark (corpus, labelled questions, results)
+tests/             offline pytest suite
 ```
-
-Method: `HTTP POST`
 
 ---
 
-## Using the Platform
+## Retrieval evaluation
 
-### Uploading documents
+`eval/run_eval.py` ingests a 24-document synthetic corpus and scores 50 labelled
+questions (25 identifier-style, 25 paraphrased). No LLM is involved. Full
+details and caveats: [eval/README.md](eval/README.md).
 
-1. Log in or register at `http://127.0.0.1:7860`
-2. Click **Upload** in the sidebar
-3. Select one or more files — supported types:
-   - **PDFs / text** — chunked and indexed as-is
-   - **Images** (JPG, PNG, etc.) — described via GPT-4o vision, then indexed
-   - **Audio** (MP3, WAV, etc.) — transcribed by Whisper with timestamps, then indexed
-   - **Video** (MP4, MOV, etc.) — audio transcribed + frames described every 30 seconds, then indexed
-4. Optionally add a **topic tag** to group related files
-5. Wait for the status badge to show **Indexed**
+| Retriever | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---|---|---|---|
+| dense (MiniLM) | 0.960 | 1.000 | 1.000 | 0.980 |
+| BM25 | 0.820 | 0.920 | 0.940 | 0.871 |
+| hybrid (RRF) | 0.900 | 0.980 | 0.980 | 0.942 |
+| hybrid + rerank (default) | **1.000** | **1.000** | **1.000** | **1.000** |
 
-### Querying
-
-1. Type your question in the chat box
-2. Select a **Provider** (OpenAI / Anthropic / Gemini) and **Model**
-3. Select a **Domain** to inject expert context (Legal, Medical, Finance, Code, etc.)
-4. Toggle **Agent Mode** to use the LangChain ReAct agent for multi-step reasoning
-5. Advanced options:
-   - **Reranker** — cross-encoder reranking for better result ordering
-   - **Query rewriter** — GPT rewrites your query before retrieval
-   - **Top-K** — how many chunks to retrieve (default: 8)
-
-### Content-type aware search
-
-The agent automatically routes queries to the right index:
-
-| Question type | Index searched |
-|---|---|
-| "What do you see in the image?" | Image index |
-| "What was said at 30 seconds?" | Audio index |
-| "What happens in the video?" | Video index |
-| "Summarize the PDF" | Text/document index |
-
-### Voice call support
-
-1. Click the **Support** button (bottom-right of the UI)
-2. Enter your phone number
-3. Click **Call Me** — Twilio will call you within seconds
-4. Speak naturally — the AI answers all the  questions that you might have regarding the Vexigent AI platform
-5. Say "connect me to a human" to trigger escalation (if configured)
+The honest summary: on this small, topically distinct corpus dense retrieval is already
+near the ceiling, and plain RRF costs a few top-1 hits on paraphrased questions while
+fixing identifier lookups. The cross-encoder reranker recovers both, which is why it is
+on by default. The corpus is small, so treat this as a regression harness, not a
+real-world accuracy claim.
 
 ---
 
-## API Reference
+## Quick start (Docker)
 
-The FastAPI backend exposes the following endpoints:
+```bash
+cp .env.example .env
+# set OPENROUTER_API_KEY (or another provider key + LLM_MODEL), JWT_SECRET and SECRET_KEY
+docker compose up --build
+```
+
+* UI: http://localhost:7860 · API docs: http://localhost:8000/docs
+* Services: `qdrant`, `backend`, `frontend`. Data persists in named volumes.
+* Optional voice server: `docker compose --profile voice up --build`
+
+## Local development
+
+```bash
+python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # or your CUDA build
+pip install -r requirements-dev.txt
+cp .env.example .env                                 # add your one LLM key
+
+cd backend && uvicorn main:app --reload               # http://127.0.0.1:8000
+cd frontend && python app.py                          # http://127.0.0.1:7860
+```
+
+Without `QDRANT_URL`, Qdrant runs embedded under `./data/qdrant` (single process only;
+use a Qdrant server when running the voice add-on alongside the API).
+Audio/video need `ffmpeg` on the PATH.
+
+## Tests
+
+```bash
+pytest -q
+```
+
+Fully offline: in-memory Qdrant, temp SQLite, and mocked LiteLLM/Twilio. Covers tenant
+isolation (API routes and agent tools), hybrid vs dense on a rare keyword with the real
+MiniLM model, RRF maths, SSRF guard, upload sanitisation, Twilio signature validation and
+`/make-call` auth, gateway routing and error propagation, per-extension loaders, a full
+scripted ReAct loop, and app boot for both the API and the UI. CI runs `ruff` and `pytest`.
+
+---
+
+## Using the platform
+
+1. Register / sign in at http://localhost:7860.
+2. **Upload** files (PDF, DOCX, TXT, MD, CSV, JSON, images, audio, video) or index a **web URL**.
+   * Images and video frames are captioned by `VISION_MODEL`; audio is transcribed by Whisper
+     with `[MM:SS]` timestamps; video gets both plus a stitched scene narrative.
+3. Pick a model and a **domain** (Legal, Medical, Finance, Code, ...), which injects an expert
+   system prompt into the same general model.
+4. Ask questions. **Agent mode** runs a LangChain ReAct loop over six tenant-bound tools
+   (`search_documents`, `search_images`, `search_audio`, `search_video`,
+   `count_and_list_files`, `list_indexed_content`).
+5. Settings → Retrieval: top-K, reranker (default on), query rewriter, content types.
+6. **Reset DB** deletes only *your* documents.
+
+## API reference
+
+All routes except `/auth/register`, `/auth/login`, `/models/` and `/health/` need
+`Authorization: Bearer <token>`.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/upload/` | Upload and index files |
-| `GET` | `/upload-status/{upload_id}` | Poll indexing progress |
-| `POST` | `/query/` | Hybrid RAG query |
-| `POST` | `/query-agent/` | LangChain ReAct agent query |
-| `GET` | `/models/` | Available providers, models, domains |
-| `POST` | `/auth/register` | Register a new user |
-| `POST` | `/auth/login` | Log in |
-| `GET` | `/auth/me` | Get current user info |
-| `GET` | `/db-files/` | List all indexed files |
-| `POST` | `/reset/` | Clear vector store |
-| `GET` | `/health/` | Health check |
-| `GET` | `/sessions/{id}/logs` | Session query/upload logs |
+| `POST` | `/auth/register` · `/auth/login` | Returns user + `access_token` |
+| `GET` | `/auth/me` | Current user (from the token) |
+| `POST` | `/upload/` | Upload files (allowlisted extensions, `MAX_UPLOAD_MB`), indexed in background |
+| `GET` | `/upload-status/{upload_id}` | Ingestion stage for one of your files |
+| `POST` | `/website/` | Index a public URL (SSRF-guarded), in background |
+| `POST` | `/s3/` | Admin only (`ADMIN_EMAILS`): index an S3 prefix with the server's AWS creds |
+| `POST` | `/query/` | Hybrid RAG answer |
+| `POST` | `/query-agent/` | ReAct agent answer |
+| `GET` | `/db-files/` | Your indexed files |
+| `DELETE` | `/files/{file_id}` | Delete one of your files and its chunks |
+| `POST` | `/reset/` | Delete all of your documents |
+| `GET` | `/sessions/{id}/logs` · `/sessions/{id}/topics` | Your session logs / topics |
+| `GET` | `/models/` · `/health/` · `/config-check/` | Model catalogue, health, config |
 
-Full interactive docs at `http://127.0.0.1:8000/docs` when the backend is running.
+Removed for security: `/directory/` (read arbitrary server paths) and `/gdrive/`
+(credentials path from the client). The `/query-enhanced/` and `/query-topic/` aliases were
+removed (use `/query/`).
 
----
+## Voice call support (optional)
 
-## Pinecone Indexes
+`voice/twilio_server.py` answers calls from the **same hybrid retrieval** over a support
+tenant (`SUPPORT_TENANT_ID`). Index its knowledge base with
+`python voice/setup_assistant.py faq.docx troubleshooting.md ...`.
 
-The backend automatically creates these four indexes on first use:
+* Every Twilio webhook is validated with `X-Twilio-Signature` (`RequestValidator`).
+* `/make-call` requires `VOICE_ADMIN_TOKEN` (the UI proxies it server-side), honours
+  `CALL_ALLOWED_PREFIXES` and a per-number/global hourly rate limit.
+* The model returns structured `{"answer", "escalate"}` JSON; callers saying "agent" /
+  "human" are transferred immediately; provider failures escalate.
+* Set the Twilio number's voice webhook to `https://<PUBLIC_URL>/voice-welcome` (POST).
 
-| Index name | Content |
-|---|---|
-| `pdf-query-index` | Text documents and PDFs |
-| `pdf-query-index-image` | Image descriptions (GPT-4o vision) |
-| `pdf-query-index-audio` | Audio transcripts with timestamps |
-| `pdf-query-index-video` | Video transcripts + frame descriptions |
+## Deployment notes
 
-All use 384-dimensional cosine similarity (MiniLM embeddings).
-
----
+* Set `JWT_SECRET`, `SECRET_KEY` and `SESSION_COOKIE_SECURE=true`, and serve behind HTTPS.
+* Put a request-size limit on the reverse proxy that matches `MAX_UPLOAD_MB`.
+* Use a Qdrant server (`QDRANT_URL`) in production; back up the `qdrant_data` and `app_data` volumes.
+* Restrict outbound network access from the backend if you enable URL ingestion.
 
 ## Troubleshooting
 
-**Backend won't start**  
-Check that `OPENAI_API_KEY` and `PINECONE_API_KEY` are set in `.env`.
+* **Queries return 502** — the LLM key for `LLM_MODEL` is missing or invalid (`/config-check/` shows `llm_configured`).
+* **Audio/video fail** — install `ffmpeg`.
+* **"Session expired"** — tokens last `JWT_TTL_HOURS`; sign in again. With no `JWT_SECRET` set, tokens reset on every restart.
+* **Qdrant "already accessed by another instance"** — embedded mode is single-process; use `QDRANT_URL`.
 
-**Audio/video files fail to process**  
-Make sure `ffmpeg` is installed and on your PATH (`ffmpeg -version` should work).
+### Roadmap
 
-**Twilio webhook not receiving calls**  
-Confirm your ngrok tunnel is running and `PUBLIC_URL` in `.env` matches the ngrok URL exactly (no trailing slash). Restart the voice server after changing `PUBLIC_URL`.
-
-**"No documents found for this session"**  
-Upload files first and wait for the status to show **Indexed** before querying.
-
-**Pinecone index not found error**  
-The backend creates indexes automatically, but Pinecone free tier allows only a limited number. Delete unused indexes from your Pinecone console if you hit the limit.
-
-**Model not responding / timeout**  
-Increase the timeout in the `requests.post` call in `frontend/app.py`, or check that the provider API key is valid.
-
----
-
-## Architecture Notes
-
-- **Session isolation** — each user/session gets its own Pinecone namespace prefix so documents never bleed between sessions.
-- **Startup hydration** — on restart, the backend re-connects to existing Pinecone indexes so previously uploaded documents remain queryable without re-uploading.
-- **Domain prompts** — domain expertise (Legal, Medical, etc.) is injected as a system prompt rather than via a separate fine-tuned model, so the same GPT-4o / Claude / Gemini becomes a domain specialist.
-- **Agent vs hybrid** — the `/query/` endpoint uses a direct Prompt+RAG pipeline (fast, predictable); `/query-agent/` runs a full LangChain ReAct loop that can call multiple tools and reason across steps (slower, more thorough).
-
-### In Progress
-
-- [ ] **Domain-based live data comparative response** — for Finance, Legal, and Medical domains, pull live external data and compare against uploaded documents in a single unified answer
-- [ ] **Natural-sounding conversational voice** — replace SSML prosody with ElevenLabs neural voices for human-quality phone call audio, with dynamic tone shifting based on query sentiment
-- [ ] **SMS fallback on call silence** — when a Twilio caller drops after 2 unanswered prompts, automatically send an SMS recap with a follow-up link via Twilio Messaging API
-- [ ] **Multi-language call support** — auto-detect caller language from first utterance and switch Polly voice and response language accordingly
-- [ ] **Call transcripts → Pinecone** — persist every phone call conversation to the vector store so call history becomes queryable like any other document
-
----
+- [ ] **Domain-based live data comparative response** — for Finance, Legal and Medical domains, pull live external data and compare it with uploaded documents in one answer
+- [ ] **Natural-sounding conversational voice** — neural TTS with tone shifting based on sentiment
+- [ ] **SMS fallback on call silence** — send an SMS recap when a caller drops after unanswered prompts
+- [ ] **Multi-language call support** — detect the caller's language and switch voice and response language
+- [ ] **Call transcripts → vector store** — make call history queryable like any other document
+- [ ] **Streaming answers** and per-user rate limits on the query endpoints

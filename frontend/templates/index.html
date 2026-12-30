@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Vexigent — Hybrid RAG</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+
+<!-- ══ SIDEBAR ══ -->
+<div id="sidebar">
+  <button class="collapse-btn" onclick="toggleSidebar()">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+
+  <div class="sidebar-logo">
+    <div class="logo-icon"><img src="{{ url_for('static', filename='img/logo.png') }}" style="width:56px;height:56px;object-fit:cover;border-radius:14px;display:block;" alt="Logo"></div>
+    <div class="logo-text">
+      <h1>Vexigent</h1>
+      <p>Hybrid RAG assistant</p>
+    </div>
+  </div>
+
+  <button class="new-chat-btn" onclick="newChat()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    <span class="new-chat-label">New Chat</span>
+  </button>
+
+  <nav>
+    <button class="nav-item active" id="nav-chat" onclick="setNav('chat')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span class="nav-label">Chat</span>
+    </button>
+    <button class="nav-item" id="nav-documents" onclick="openAttachmentModal()">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+      <span class="nav-label">Documents</span>
+    </button>
+    <button class="nav-item" id="nav-sessions" onclick="setNav('sessions')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span class="nav-label">Sessions</span>
+    </button>
+    <button class="nav-item" id="nav-settings" onclick="openSettings('llm')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+      <span class="nav-label">Settings</span>
+    </button>
+  </nav>
+
+  <!-- ── Vector DB Files Panel ── -->
+  <div class="db-panel">
+    <div class="db-panel-header">
+      <span class="db-panel-title">📦 Vector DB Files</span>
+      <button class="db-refresh-btn" id="db-refresh-btn" onclick="loadDbFiles()" title="Refresh">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4"/>
+        </svg>
+      </button>
+    </div>
+    <div class="db-files-scroll" id="db-files-scroll">
+      <div class="db-loading">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin .8s linear infinite"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+        Loading…
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-bottom">
+    <!-- User profile card -->
+    <div class="user-card" id="user-card">
+      <div class="user-avatar" id="user-avatar">U</div>
+      <div class="user-info">
+        <div class="user-name"  id="user-name">User</div>
+        <div class="user-email" id="user-email">user@example.com</div>
+      </div>
+      <button class="logout-btn" onclick="logout()" title="Sign out">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <button class="nav-item" onclick="resetVectorStore()" title="Reset vector store" style="margin-top:6px;">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4"/></svg>
+      <span class="nav-label">Reset DB</span>
+    </button>
+  </div>
+</div>
+
+<!-- ══ MAIN ══ -->
+<div id="main">
+  <div class="bg-blobs">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+  </div>
+
+  <!-- Header -->
+  <div class="chat-header">
+    <div class="header-left">
+      <div class="chat-title">AI Assistant</div>
+      <div class="header-badges">
+        <div class="badge badge-connected"><div class="dot"></div> Connected</div>
+
+        <!-- Model selector badge (click to open quick picker) -->
+        <div class="badge badge-model" onclick="toggleModelDropdown()" id="model-badge">
+          🤖 <span id="selected-model-label">Loading…</span> ▾
+          <!-- Quick model dropdown -->
+          <div class="model-dropdown" id="model-dropdown">
+            <div id="model-dropdown-content"></div>
+          </div>
+        </div>
+
+        <!-- Domain badge -->
+        <div class="badge badge-domain" onclick="openSettings('llm')" id="domain-badge">
+          🎯 <span id="selected-domain-label">General</span>
+        </div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" title="Upload documents" onclick="openAttachmentModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+      </button>
+      <button class="icon-btn" title="Settings" onclick="openSettings('llm')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Messages -->
+  <div id="messages">
+    <!-- Welcome message -->
+    <div class="msg-row-assistant">
+      <div class="msg-assistant">
+        <div class="msg-assistant-inner">
+          <div class="bot-avatar"><img src="{{ url_for('static', filename='img/logo.png') }}" style="width:44px;height:44px;object-fit:cover;border-radius:12px;display:block;" alt="AI"></div>
+          <div class="msg-content">
+            <div class="msg-text">Welcome to <strong>Vexigent</strong> — hybrid-retrieval (dense + BM25) RAG assistant.
+
+<strong>Two query modes:</strong>
+① <strong>Standard</strong> — RAG Tool fetches chunks → domain system prompt → LLM answers (fast, single-shot)
+② <strong>Agent Mode</strong> — LangChain ReAct AgentExecutor runs a real reasoning loop: the LLM decides when and how many times to call <code>search_documents</code> or <code>list_indexed_content</code>, then produces a Final Answer. Every model goes through one gateway — same agent code, any configured model.
+
+<strong>Setup:</strong> Select your LLM + domain → upload documents → ask questions.</div>
+            <div class="msg-footer"><span class="msg-time">Ready</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-area">
+    <div class="input-wrapper">
+      <div class="input-box">
+        <button class="attach-btn" onclick="openAttachmentModal()" title="Attach documents">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <textarea id="message-input" rows="1"
+          placeholder="Ask anything about your uploaded documents… (Shift+Enter for newline)"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}"
+          oninput="autoResize(this)"></textarea>
+        <button class="mic-btn" title="Voice input">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
+        <button class="send-btn" onclick="sendMessage()" title="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+      <div class="input-hints" id="input-hints">
+        <span style="color:#374151;font-size:11px;">Responses grounded in your documents via hybrid retrieval (dense + BM25).</span>
+        <span id="hint-topk" class="hint-chip" style="display:none;background:rgba(124,58,237,0.1);border:1px solid rgba(124,58,237,0.2);color:#a78bfa;"></span>
+        <span id="hint-reranker" class="hint-chip" style="display:none;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);color:#4ade80;">↑ Reranker ON</span>
+        <span id="hint-qr" class="hint-chip" style="display:none;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);color:#c084fc;">✎ Query Rewrite ON</span>
+        <span id="hint-agent" class="hint-chip" style="display:none;background:rgba(249,115,22,0.1);border:1px solid rgba(249,115,22,0.2);color:#fb923c;">⚡ Agent Mode</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SETTINGS PANEL ══ -->
+<div class="panel-backdrop" id="panel-backdrop" onclick="closeSettings()"></div>
+<div class="settings-panel" id="settings-panel">
+  <div class="panel-header">
+    <div class="panel-title">⚙ Configuration</div>
+    <button class="icon-btn" onclick="closeSettings()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+
+  <div class="settings-tabs">
+    <button class="settings-tab active" onclick="switchTab('llm')">🤖 LLM + Domain</button>
+    <button class="settings-tab" onclick="switchTab('retrieval')">🔍 Retrieval</button>
+    <button class="settings-tab" onclick="switchTab('agent')">⚡ Agent</button>
+  </div>
+
+  <div class="panel-body">
+
+    <!-- ── LLM + Domain Tab ── -->
+    <div class="tab-content active" id="tab-llm">
+      <!-- Architecture info -->
+      <div class="arch-card">
+        <div class="arch-card-title">🏗 Hybrid Prompt + RAG Tool Architecture</div>
+        <div class="arch-flow">
+          <span class="arch-step">Query</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Hybrid Retrieval (Qdrant)</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Domain System Prompt</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">General LLM</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Answer</span>
+        </div>
+      </div>
+
+      <!-- Step 1: Provider -->
+      <div class="card">
+        <div class="step-header"><div class="step-badge">1</div><label>LLM (via one gateway key)</label></div>
+        <div class="provider-tabs" id="provider-tabs">
+          <!-- populated by JS from the server's LLM_MODEL_CHOICES -->
+        </div>
+        <div class="model-list" id="model-list">
+          <!-- populated by JS -->
+        </div>
+      </div>
+
+      <!-- Step 2: Domain -->
+      <div class="card">
+        <div class="step-header"><div class="step-badge">2</div><label>Domain (System Prompt)</label></div>
+        <p class="hint" style="margin-bottom:10px;">The selected domain injects expert context into the LLM via a system prompt — no separate model required.</p>
+        <div class="domain-grid" id="domain-grid">
+          <!-- populated by JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Retrieval Tab ── -->
+    <div class="tab-content" id="tab-retrieval">
+      <div class="section-title"><div class="section-bar"></div>Hybrid Retrieval Settings</div>
+      <div class="card">
+        <div class="slider-row">
+          <label style="margin:0">Top-K Chunks</label>
+          <span class="slider-val" id="topk-val">8</span>
+        </div>
+        <input type="range" min="1" max="20" value="8" class="range-slider" id="topk-slider"
+          oninput="document.getElementById('topk-val').textContent=this.value; updateHints();"/>
+        <div class="range-labels"><span>1</span><span>20</span></div>
+        <p class="hint" style="margin-top:8px;">Number of document chunks retrieved per query (dense + BM25 fused with RRF).</p>
+      </div>
+      <div class="card">
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <label>Cross-Encoder Reranker</label>
+            <p class="hint">Rerank retrieved chunks by relevance before feeding to LLM.</p>
+          </div>
+          <button class="toggle-btn on" id="toggle-reranker" onclick="toggle('reranker')">
+            <div class="toggle-thumb"></div>
+          </button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <label>Query Rewriter</label>
+            <p class="hint">Rephrase your query with the LLM before searching.</p>
+          </div>
+          <button class="toggle-btn" id="toggle-queryrewriter" onclick="toggle('queryrewriter')">
+            <div class="toggle-thumb"></div>
+          </button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title" style="margin-bottom:10px;"><div class="section-bar"></div>Content Types to Search</div>
+        <label class="checkbox-row"><input type="checkbox" checked id="ct-text"> <span>📄 Text / PDF</span></label>
+        <label class="checkbox-row"><input type="checkbox" checked id="ct-image"> <span>🖼 Images (vision captions)</span></label>
+        <label class="checkbox-row"><input type="checkbox" checked id="ct-audio"> <span>🎵 Audio (Whisper transcripts)</span></label>
+        <label class="checkbox-row"><input type="checkbox" checked id="ct-video"> <span>🎬 Video (transcript + frames)</span></label>
+      </div>
+    </div>
+
+    <!-- ── Agent Tab ── -->
+    <div class="tab-content" id="tab-agent">
+      <div class="section-title"><div class="section-bar"></div>Agent Mode</div>
+
+      <!-- What the agent actually is -->
+      <div class="arch-card" style="margin-bottom:14px;">
+        <div class="arch-card-title">⚡ LangChain ReAct AgentExecutor</div>
+        <p style="font-size:12px;color:#9ca3af;margin-bottom:10px;">
+          A real agentic loop — not a prompt prefix. The LLM reasons, decides which
+          tool to call, observes the result, and repeats until it has a Final Answer.
+        </p>
+        <div class="arch-flow">
+          <span class="arch-step">Query</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Thought</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Tool call</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Observation</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">… loop …</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-step">Final Answer</span>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:#6b7280;">
+          Runs through the same <strong style="color:#a78bfa">LiteLLM gateway</strong> —
+          any configured model, one server-side key.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <label>Enable Agent Mode</label>
+            <p class="hint">Routes to /query-agent/ — LangChain ReAct loop with RAG tools.</p>
+          </div>
+          <button class="toggle-btn" id="toggle-agentmode" onclick="toggle('agentmode')">
+            <div class="toggle-thumb"></div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tools the agent can call -->
+      <div class="card">
+        <label style="margin-bottom:10px;display:block;">🛠 Agent Tools (always active)</label>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:flex-start;gap:10px;padding:10px;background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.15);border-radius:8px;">
+            <span style="font-size:16px;flex-shrink:0;">🔍</span>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#4ade80;">search_documents</div>
+              <div style="font-size:11px;color:#6b7280;margin-top:2px;">Hybrid (semantic + keyword) search over your uploaded docs. Agent calls this automatically when it needs document context.</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:flex-start;gap:10px;padding:10px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.15);border-radius:8px;">
+            <span style="font-size:16px;flex-shrink:0;">📋</span>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#60a5fa;">list_indexed_content</div>
+              <div style="font-size:11px;color:#6b7280;margin-top:2px;">Lists what content types &amp; topics are currently indexed so the agent can decide what's available before searching.</div>
+            </div>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:10px;">Max 6 reasoning iterations. Falls back to single-shot RAG on error.</p>
+      </div>
+
+      <div class="card">
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <label>Persistent Memory</label>
+            <p class="hint">Session-scoped context preservation.</p>
+          </div>
+          <button class="toggle-btn on" id="toggle-memory" onclick="toggle('memory')">
+            <div class="toggle-thumb"></div>
+          </button>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <div class="section-title"><div class="section-bar"></div>System Status</div>
+        <div class="status-card purple">
+          <div>
+            <div class="status-main">Agent: LangChain ReAct AgentExecutor</div>
+            <div class="status-sub">Provider-agnostic · one LiteLLM gateway</div>
+          </div>
+        </div>
+        <div class="status-card green">
+          <div><div class="status-main">Vector DB (Qdrant)</div><div class="status-sub" id="vectordb-status">Hybrid dense + BM25 — used as agent tool</div></div>
+        </div>
+        <div class="status-card blue">
+          <div><div class="status-main">Fallback</div><div class="status-sub">Single-shot hybrid_rag_query if agent errors</div></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="panel-footer">
+    <button class="btn-cancel" onclick="closeSettings()">Cancel</button>
+    <button class="btn-save" onclick="saveSettings()">Save Changes</button>
+  </div>
+</div>
+
+<!-- ══ ATTACHMENT MODAL ══ -->
+<div class="modal-backdrop" id="attachment-modal" onclick="closeAttachmentModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">📎 Attach Documents</div>
+      <button class="icon-btn" onclick="closeAttachmentModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="upload-grid">
+        <button class="upload-method" onclick="document.getElementById('file-input').click()">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+          <p>File Upload</p><span>PDF, DOCX, TXT, MD, CSV, Images, Audio, Video</span>
+        </button>
+        <button class="upload-method" onclick="promptWebURL()">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <p>Web URL</p><span>Scrape &amp; index</span>
+        </button>
+      </div>
+
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+        <p>Drag &amp; drop files here</p>
+        <span>or click to browse</span>
+      </div>
+      <input type="file" id="file-input" multiple accept=".pdf,.txt,.docx,.md,.csv,.json,.jpg,.jpeg,.png,.gif,.webp,.mp3,.wav,.m4a,.ogg,.mp4,.mov,.webm" onchange="handleFileUpload(this.files)"/>
+
+      <div id="upload-status" style="display:none;color:#a78bfa;font-size:13px;padding:6px 0;"></div>
+
+      <div>
+        <div class="recent-title">Recent Attachments</div>
+        <div id="recent-attachments-list">
+          <div style="color:#6b7280;font-size:13px;text-align:center;padding:14px 0;">No files uploaded yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SESSIONS MODAL ══ -->
+<div class="modal-backdrop" id="sessions-modal" onclick="closeSessionsPanel(event)">
+  <div class="modal" onclick="event.stopPropagation()" style="width:720px;">
+    <div class="modal-header">
+      <div class="modal-title">📊 Session Explorer</div>
+      <button class="icon-btn" onclick="closeSessionsPanel()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="sessions-body">
+      <div style="color:#9ca3af;font-size:13px;">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+<!-- ══ SUPPORT FLOATING BUTTON ══ -->
+<button class="support-fab" onclick="openSupportModal()" title="AI Call Support">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.59 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 8.91a16 16 0 0 0 6 6l.81-.81a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+  </svg>
+  <span class="support-fab-label">Support</span>
+  <span class="support-fab-dot"></span>
+</button>
+
+<!-- ══ SUPPORT MODAL ══ -->
+<div id="support-modal" class="support-modal-overlay">
+  <div class="support-modal-card">
+
+    <!-- Close button -->
+    <button class="support-modal-close" onclick="closeSupportModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+
+    <!-- Status bar -->
+    <div class="sp-status-bar">
+      <div class="sp-status-dot"></div>
+      AI Support — Online
+    </div>
+
+    <!-- Icon ring -->
+    <div class="sp-icon-ring">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.59 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 8.91a16 16 0 0 0 6 6l.81-.81a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+      </svg>
+    </div>
+
+    <h2 class="sp-title">Need Help?</h2>
+    <p class="sp-subtitle">Our AI assistant is ready to talk<br/>Available 24/7 · Instant connection</p>
+
+    <!-- Phone input — shown directly, no intermediate button needed -->
+    <label class="sp-field-label">Your Phone Number</label>
+    <div class="sp-phone-input-wrap">
+      <input class="sp-phone-input" id="sp-phone-input" type="tel"
+        placeholder="+91 98765 43210" oninput="spFormatPhone(this)"/>
+      <button class="sp-call-btn" id="sp-call-btn" onclick="spInitiateCall()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.59 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 8.91a16 16 0 0 0 6 6l.81-.81a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+        Call Me
+      </button>
+    </div>
+    <div class="sp-status-msg" id="sp-status-msg"></div>
+    <div class="sp-calling-waves" id="sp-calling-waves">
+      <div class="sp-wave-bar"></div><div class="sp-wave-bar"></div>
+      <div class="sp-wave-bar"></div><div class="sp-wave-bar"></div>
+      <div class="sp-wave-bar"></div>
+    </div>
+
+    <!-- Feature pills -->
+    <div class="sp-features">
+      <div class="sp-pill"><div class="sp-pill-dot sp-blue"></div>AI Voice</div>
+      <div class="sp-pill"><div class="sp-pill-dot sp-cyan"></div>Twilio</div>
+      <div class="sp-pill"><div class="sp-pill-dot sp-green"></div>Live AI</div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

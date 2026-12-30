@@ -1,333 +1,497 @@
 """
-rag_service.py — Embeddings, Pinecone vector store, document processing,
-                 RAG retrieval, and LangChain agent tool definitions.
+rag_service.py — Embeddings, Qdrant hybrid vector store, chunking, retrieval
+                 and the tenant-scoped LangChain agent tools.
+
+Storage model
+-------------
+ONE Qdrant collection holds every chunk of every tenant and modality. Each
+point carries two vectors:
+  * "dense" — 384-d MiniLM sentence embedding (cosine)
+  * "bm25"  — sparse hashed-term BM25 weights, IDF applied by Qdrant
+and a payload with tenant_id, modality, file_id, filename, text and
+page / timestamp metadata. EVERY search, scroll and delete is filtered by
+tenant_id server-side — there is no unfiltered code path.
 
 Exports
 -------
-embedding_manager         Singleton MultiModalEmbeddingManager
-get_vector_store()        Returns (LangChain Pinecone vectorstore, index_name).
-process_documents()       Chunk + embed + index documents into Pinecone.
-rag_tool()                Retrieve relevant docs from Pinecone for a query.
-build_agent_tools()       Build session-scoped LangChain @tools for the ReAct agent.
+MiniLMEmbeddings          Sentence-transformer text embeddings (all-MiniLM-L6-v2).
+get_embedder / set_embedder
+get_client / set_client   Qdrant client (server via QDRANT_URL, else embedded).
+chunk_documents()         Sentence- and token-aware chunking.
+index_documents()         Chunk + embed + upsert into Qdrant for one file.
+search()                  dense | bm25 | hybrid (RRF) candidate search.
+retrieve()                Full pipeline: rewrite → hybrid → rerank → Documents.
+delete_file_vectors()     Remove one file's chunks (tenant-scoped).
+delete_tenant_vectors()   Remove all of a tenant's chunks.
+build_agent_tools()       Tenant-scoped LangChain @tools for the ReAct agent.
 _format_docs_for_prompt() Format retrieved docs into an LLM context string.
-hydrate_qa_chains()       Re-populate qa_chains from existing Pinecone indexes on startup.
 """
 
 import logging
 import os
-import time
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+import re
+import threading
+import uuid
+import warnings
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence
 
-import openai
-from langchain.chains.retrieval_qa.base import RetrievalQA
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.tools import tool as lc_tool
 from langchain_core.documents import Document
-from langchain_core.prompts import PromptTemplate
-from pinecone import Pinecone, ServerlessSpec
-from langchain_pinecone import Pinecone as LC_Pinecone
+from langchain_core.embeddings import Embeddings
+from langchain_core.tools import tool as lc_tool
+from qdrant_client import QdrantClient, models
 
-try:
-    from langchain_huggingface import HuggingFaceEmbeddings
-except ImportError:
-    from langchain_community.embeddings import HuggingFaceEmbeddings
-
+import db
 from config import (
-    OPENAI_API_KEY, PINECONE_API_KEY,
-    PINECONE_INDEX_TEXT, PINECONE_INDEX_IMAGE,
-    PINECONE_INDEX_AUDIO, PINECONE_INDEX_VIDEO,
-    INDEX_CT_MAP,
+    CHUNK_OVERLAP_TOKENS, CHUNK_TOKENS, EMBEDDING_DIM, EMBEDDING_MODEL,
+    QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_PATH, QDRANT_URL,
+    REWRITE_MODEL, RERANK_CANDIDATES, RERANKER_MODEL, RRF_K, USE_RERANKER,
 )
+from hybrid import bm25_doc_vector, bm25_query_vector, rrf_fuse
 
 logger = logging.getLogger(__name__)
 
-# ── Pinecone client ───────────────────────────────────────────────────────────
-pc = Pinecone(api_key=PINECONE_API_KEY)
+DENSE  = "dense"
+SPARSE = "bm25"
+ALL_MODALITIES = ["text", "image", "audio", "video"]
 
-# ── OpenAI client (for query rewriting + startup connection test) ─────────────
-openai_client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=30.0, max_retries=2)
-
-# ── In-memory QA chain registry ───────────────────────────────────────────────
-qa_chains: Dict[str, Any] = {}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# EMBEDDING MANAGER
-# ─────────────────────────────────────────────────────────────────────────────
-
-from langchain_core.embeddings import Embeddings
-
-
-class CLIPEmbeddings(Embeddings):
-    def __init__(self):
-        self.model = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        return self.model.embed_documents(texts)
-
-    def embed_query(self, text: str) -> List[float]:
-        return self.model.embed_query(text)
-
-
-class AudioEmbeddings(Embeddings):
-    def __init__(self):
-        self.text_embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        return self.text_embeddings.embed_documents(texts)
-
-    def embed_query(self, text: str) -> List[float]:
-        return self.text_embeddings.embed_query(text)
-
-
-class MultiModalEmbeddingManager:
-    def __init__(self):
-        self.text_embeddings  = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-        self.clip_embeddings:  Optional[CLIPEmbeddings]  = None
-        self.audio_embeddings: Optional[AudioEmbeddings] = None
-
-    def get_text_embeddings(self):
-        return self.text_embeddings
-
-    def get_clip_embeddings(self):
-        if self.clip_embeddings is None:
-            self.clip_embeddings = CLIPEmbeddings()
-        return self.clip_embeddings
-
-    def get_audio_embeddings(self):
-        if self.audio_embeddings is None:
-            self.audio_embeddings = AudioEmbeddings()
-        return self.audio_embeddings
-
-
-embedding_manager = MultiModalEmbeddingManager()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# QA PROMPT TEMPLATES
-# ─────────────────────────────────────────────────────────────────────────────
-
-PROMPT = PromptTemplate(
-    template=(
-        "Use the following pieces of context to answer the question at the end.\n"
-        "If you don't know the answer, just say that you don't know, don't try to make up an answer.\n"
-        "When answering questions about the main topics or themes, try to identify common subjects "
-        "across the documents.\n"
-        "Provide specific information and avoid vague responses.\n\n"
-        "Context:\n{context}\n\n"
-        "Question: {question}\n\n"
-        "Provide a detailed answer based only on the given context:"
-    ),
-    input_variables=["context", "question"],
-)
-
-VIDEO_PROMPT = PromptTemplate(
-    template=(
-        "You are analyzing content from a VIDEO. The context below contains two types of information:\n"
-        "1. TRANSCRIPT: the spoken audio from the video\n"
-        "2. SCENE NARRATIVE: a temporal description of what was visually happening at different timestamps\n\n"
-        "Use BOTH sources together to answer the question. Be specific about:\n"
-        "- What was being discussed or said\n"
-        "- What was happening visually at the same time\n"
-        "- Who was involved\n"
-        "- The overall topic and purpose of the video\n\n"
-        "If you don't know, say so.\n\n"
-        "Context:\n{context}\n\n"
-        "Question: {question}\n\n"
-        "Provide a detailed answer using both the transcript and scene descriptions:"
-    ),
-    input_variables=["context", "question"],
+# Payload keys copied from Document.metadata into Qdrant (primitive values only).
+_META_KEYS = (
+    "page", "type", "start_ts", "end_ts", "start_sec", "end_sec", "frame_timestamp",
+    "frame_time_sec", "duration_sec", "segment_index", "origin", "row",
 )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# VECTOR STORE HELPERS
+# EMBEDDINGS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def get_vector_store(content_type: str = "text", topic: str = None, namespace: str = None):
-    """Return (LangChain Pinecone vectorstore, index_name), creating the index if needed."""
-    if content_type == "image":
-        embeddings = embedding_manager.get_clip_embeddings()
-        idx_name   = PINECONE_INDEX_IMAGE
-    elif content_type == "audio":
-        embeddings = embedding_manager.get_audio_embeddings()
-        idx_name   = PINECONE_INDEX_AUDIO
-    elif content_type == "video":
-        embeddings = embedding_manager.get_text_embeddings()
-        idx_name   = PINECONE_INDEX_VIDEO
-    else:
-        embeddings = embedding_manager.get_text_embeddings()
-        idx_name   = PINECONE_INDEX_TEXT
+class MiniLMEmbeddings(Embeddings):
+    """all-MiniLM-L6-v2 text embeddings (384-d, L2-normalised).
 
-    if idx_name not in pc.list_indexes().names():
-        logger.info(f"Creating Pinecone index: {idx_name}")
-        pc.create_index(
-            name=idx_name, dimension=384, metric="cosine",
-            spec=ServerlessSpec(cloud="aws", region="us-east-1"),
-        )
-        time.sleep(10)
+    Every modality is embedded as text: images and video frames are captioned
+    by the vision model first, audio is transcribed by Whisper.
+    """
 
-    kwargs: dict = {"index_name": idx_name, "embedding": embeddings, "text_key": "text"}
-    if namespace:
-        kwargs["namespace"] = namespace
-    return LC_Pinecone.from_existing_index(**kwargs), idx_name
+    def __init__(self, model_name: str = EMBEDDING_MODEL):
+        from sentence_transformers import SentenceTransformer
+        self.model = SentenceTransformer(model_name)
 
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        vecs = self.model.encode(texts, batch_size=32, normalize_embeddings=True,
+                                 show_progress_bar=False)
+        return [v.tolist() for v in vecs]
+
+    def embed_query(self, text: str) -> List[float]:
+        return self.embed_documents([text])[0]
+
+
+_embedder: Optional[Embeddings] = None
+_embedder_lock = threading.Lock()
+
+
+def get_embedder() -> Embeddings:
+    global _embedder
+    with _embedder_lock:
+        if _embedder is None:
+            _embedder = MiniLMEmbeddings()
+        return _embedder
+
+
+def set_embedder(embedder: Optional[Embeddings]):
+    """Swap the embedder (tests / eval)."""
+    global _embedder
+    _embedder = embedder
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# QDRANT CLIENT + COLLECTION
+# ─────────────────────────────────────────────────────────────────────────────
+
+_client: Optional[QdrantClient] = None
+_client_lock = threading.Lock()
+# Embedded (local) Qdrant is not thread-safe; serialise access to it.
+_op_lock = threading.RLock()
+
+
+def _new_client() -> QdrantClient:
+    if QDRANT_URL:
+        logger.info("Qdrant: server mode at %s", QDRANT_URL)
+        return QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY, timeout=30)
+    if QDRANT_PATH == ":memory:":
+        logger.info("Qdrant: in-memory mode")
+        return QdrantClient(location=":memory:")
+    os.makedirs(QDRANT_PATH, exist_ok=True)
+    logger.info("Qdrant: embedded mode at %s", QDRANT_PATH)
+    return QdrantClient(path=QDRANT_PATH)
+
+
+def ensure_collection(client: QdrantClient, collection: str = QDRANT_COLLECTION):
+    if client.collection_exists(collection):
+        return
+    client.create_collection(
+        collection_name=collection,
+        vectors_config={DENSE: models.VectorParams(size=EMBEDDING_DIM, distance=models.Distance.COSINE)},
+        sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+    )
+    # Payload indexes make tenant / file filters cheap on a Qdrant server
+    # (embedded mode ignores them, with a warning we silence).
+    for key, is_tenant in (("tenant_id", True), ("file_id", False), ("modality", False)):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                client.create_payload_index(
+                    collection, key,
+                    field_schema=models.KeywordIndexParams(type="keyword", is_tenant=is_tenant),
+                )
+        except Exception as e:
+            logger.debug("Payload index %s not created: %s", key, e)
+    logger.info("✅ Created Qdrant collection %s", collection)
+
+
+def get_client() -> QdrantClient:
+    global _client
+    with _client_lock:
+        if _client is None:
+            _client = _new_client()
+            ensure_collection(_client)
+        return _client
+
+
+def set_client(client: Optional[QdrantClient]):
+    """Swap the Qdrant client (tests / eval). The collection is created if missing."""
+    global _client
+    with _client_lock:
+        _client = client
+        if client is not None:
+            ensure_collection(client)
+
+
+def _tenant_filter(tenant_id: str, content_types: Sequence[str] = None,
+                   file_id: str = None) -> models.Filter:
+    if not tenant_id:
+        raise ValueError("tenant_id is required for every vector-store operation")
+    must = [models.FieldCondition(key="tenant_id", match=models.MatchValue(value=tenant_id))]
+    if content_types:
+        must.append(models.FieldCondition(key="modality", match=models.MatchAny(any=list(content_types))))
+    if file_id:
+        must.append(models.FieldCondition(key="file_id", match=models.MatchValue(value=file_id)))
+    return models.Filter(must=must)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TEXT CLEANING + CHUNKING
+# ─────────────────────────────────────────────────────────────────────────────
 
 def clean_text(text: str) -> str:
-    import re
     text = text.replace("This content downloaded from", "")
     text = text.replace("All use subject to https://about.jstor.org/terms", "")
     text = re.sub(
         r'\d+\.\d+\.\d+\.\d+\s+on\s+[A-Za-z]+,\s+\d+\s+[A-Za-z]+\s+\d+\s+\d+:\d+:\d+\s+UTC',
         '', text,
     )
-    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\xff]', '', text)
-    text = re.sub(r'\s+', ' ', text).strip()
-    return text
+    # Drop control characters only — keep accented / non-Latin text intact.
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
+    text = re.sub(r'[ \t\r\f\v]+', ' ', text)
+    text = re.sub(r'\n\s*\n+', '\n\n', text)
+    return text.strip()
+
+
+_splitter = None
+_splitter_lock = threading.Lock()
+
+_SEPARATORS = ["\n\n", "\n", ". ", "? ", "! ", "; ", ", ", " ", ""]
+
+
+def get_text_splitter():
+    """Sentence-aware splitter measured in MiniLM word-pieces (falls back to chars)."""
+    global _splitter
+    with _splitter_lock:
+        if _splitter is None:
+            from langchain_text_splitters import RecursiveCharacterTextSplitter
+            try:
+                from transformers import AutoTokenizer
+                tokenizer = AutoTokenizer.from_pretrained(EMBEDDING_MODEL)
+                _splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
+                    tokenizer, chunk_size=CHUNK_TOKENS, chunk_overlap=CHUNK_OVERLAP_TOKENS,
+                    separators=_SEPARATORS, keep_separator="end",
+                )
+            except Exception as e:
+                logger.warning("Tokenizer unavailable (%s) — using ~4 chars/token approximation", e)
+                _splitter = RecursiveCharacterTextSplitter(
+                    chunk_size=CHUNK_TOKENS * 4, chunk_overlap=CHUNK_OVERLAP_TOKENS * 4,
+                    separators=_SEPARATORS, keep_separator="end",
+                )
+        return _splitter
+
+
+_PRESEGMENTED = {
+    "audio_segment", "video_segment", "audio_header", "video_header",
+    "video_scene", "video_frame", "audio_error", "video_error",
+}
+
+
+def chunk_documents(documents: List[Document], content_type: str) -> List[Document]:
+    """Split documents into retrieval chunks; timestamped/captioned docs stay whole."""
+    cleaned = []
+    for doc in documents:
+        doc.page_content = clean_text(doc.page_content or "")
+        if doc.page_content:
+            cleaned.append(doc)
+    if content_type == "image":
+        return cleaned
+    keep  = [d for d in cleaned if d.metadata.get("type") in _PRESEGMENTED]
+    split = [d for d in cleaned if d.metadata.get("type") not in _PRESEGMENTED]
+    if split:
+        keep.extend(get_text_splitter().split_documents(split))
+    return keep
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# DOCUMENT PROCESSING
+# INDEXING
 # ─────────────────────────────────────────────────────────────────────────────
 
-def process_documents(
-    documents,
-    source_name: str,
-    content_type: str = "text",
+def index_documents(
+    documents: List[Document],
+    tenant_id: str,
+    file_id: str,
+    filename: str,
+    content_type: str,
     topic: str = None,
     session_id: str = None,
-    namespace: str = None,
-):
-    """Chunk, embed and index documents into Pinecone. Returns a qa_chain on success."""
-    from llm_service import OpenAILLM  # local import to avoid circular dependency
+    chunk: bool = True,
+) -> int:
+    """Chunk, embed (dense + BM25) and upsert one file's documents. Returns chunk count."""
+    if not tenant_id:
+        raise ValueError("tenant_id is required")
+    chunks = chunk_documents(documents, content_type) if chunk else documents
+    if not chunks:
+        return 0
 
-    if not documents:
-        return {"status": f"No documents loaded from {source_name}.", "success": False}
+    texts = [c.page_content for c in chunks]
+    dense = get_embedder().embed_documents(texts)
 
-    try:
-        cleaned = []
-        for doc in documents:
-            if hasattr(doc, "page_content"):
-                doc.page_content = clean_text(doc.page_content)
-            if session_id:
-                doc.metadata["session_id"] = session_id
-            if namespace:
-                doc.metadata["namespace"]  = namespace
-            cleaned.append(doc)
-
-        # Content-type specific splitting
-        if content_type == "image":
-            texts = cleaned
-        elif content_type in ("audio", "video"):
-            already_segmented = [
-                d for d in cleaned
-                if d.metadata.get("type") in (
-                    "audio_segment", "video_segment", "audio_header",
-                    "video_header", "video_scene", "video_frame",
-                )
-            ]
-            needs_splitting = [d for d in cleaned if d not in already_segmented]
-            texts = already_segmented[:]
-            if needs_splitting:
-                splitter = RecursiveCharacterTextSplitter(
-                    chunk_size=500, chunk_overlap=100,
-                    separators=[". ", "! ", "? ", "\n", " "],
-                )
-                texts.extend(splitter.split_documents(needs_splitting))
-        else:
-            splitter = RecursiveCharacterTextSplitter(
-                chunk_size=700, chunk_overlap=300,
-                separators=["\n\n", "\n", ". ", " ", ""],
-            )
-            texts = splitter.split_documents(cleaned)
-
-        logger.info(f"Created {len(texts)} chunks from {len(documents)} {content_type} documents")
-
-        docsearch, idx_used = get_vector_store(content_type, topic, namespace=namespace)
-
-        for t in texts:
-            t.metadata.update({
-                "content_type": content_type,
-                "topic":        topic or "general",
-                "source_name":  source_name,
-            })
-
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                docsearch.add_documents(texts)
-                logger.info(f"✅ Added {len(texts)} {content_type} docs to {idx_used}")
-                break
-            except Exception as e:
-                logger.error(f"❌ Error adding docs (attempt {attempt+1}/{max_retries}): {e}")
-                if attempt == max_retries - 1:
-                    raise
-                time.sleep(2)
-
-        retriever = docsearch.as_retriever(
-            search_type="similarity",
-            search_kwargs={"k": 8, "filter": {"content_type": content_type}},
-        )
-
-        qa_chain = RetrievalQA.from_chain_type(
-            llm=OpenAILLM(model="gpt-4o"),
-            chain_type="stuff",
-            retriever=retriever,
-            return_source_documents=True,
-            chain_type_kwargs={"prompt": PROMPT},
-        )
-
-        return {
-            "status":       f"Processed {len(texts)} {content_type} chunks from {len(documents)} documents via {source_name}.",
-            "success":      True,
-            "qa_chain":     qa_chain,
-            "content_type": content_type,
-            "topic":        topic,
-            "index_name":   idx_used,
+    points = []
+    for i, (c, vec) in enumerate(zip(chunks, dense)):
+        idx, vals = bm25_doc_vector(c.page_content)
+        payload: Dict[str, Any] = {
+            "tenant_id":   tenant_id,
+            "modality":    content_type,
+            "file_id":     file_id,
+            "filename":    filename,
+            "text":        c.page_content,
+            "chunk_index": i,
+            "topic":       topic or "general",
+            "session_id":  session_id,
         }
-    except Exception as e:
-        msg = f"Error processing {content_type} documents from {source_name}: {str(e)}"
-        logger.error(msg)
-        return {"status": msg, "success": False}
+        for k in _META_KEYS:
+            v = c.metadata.get(k)
+            if isinstance(v, (str, int, float, bool)):
+                payload[k] = v
+        points.append(models.PointStruct(
+            id=str(uuid.uuid4()),
+            vector={DENSE: vec, SPARSE: models.SparseVector(indices=idx, values=vals)},
+            payload=payload,
+        ))
+
+    client = get_client()
+    with _op_lock:
+        for start in range(0, len(points), 256):
+            client.upsert(QDRANT_COLLECTION, points=points[start:start + 256], wait=True)
+    logger.info("✅ Indexed %d %s chunks for file %s (tenant %s)",
+                len(points), content_type, filename, tenant_id[:8])
+    return len(points)
+
+
+def delete_file_vectors(tenant_id: str, file_id: str):
+    client = get_client()
+    with _op_lock:
+        client.delete(QDRANT_COLLECTION, points_selector=models.FilterSelector(
+            filter=_tenant_filter(tenant_id, file_id=file_id)), wait=True)
+
+
+def delete_tenant_vectors(tenant_id: str):
+    client = get_client()
+    with _op_lock:
+        client.delete(QDRANT_COLLECTION, points_selector=models.FilterSelector(
+            filter=_tenant_filter(tenant_id)), wait=True)
+
+
+def count_chunks(tenant_id: str, content_types: Sequence[str] = None) -> int:
+    client = get_client()
+    with _op_lock:
+        return client.count(QDRANT_COLLECTION, count_filter=_tenant_filter(tenant_id, content_types),
+                            exact=True).count
+
+
+def scroll_chunks(tenant_id: str, file_id: str = None, limit: int = 1000) -> List[Dict[str, Any]]:
+    """Payloads of a tenant's chunks (optionally one file). Used by tests / debugging."""
+    client = get_client()
+    with _op_lock:
+        points, _ = client.scroll(QDRANT_COLLECTION, scroll_filter=_tenant_filter(tenant_id, file_id=file_id),
+                                  limit=limit, with_payload=True, with_vectors=False)
+    return [p.payload for p in points]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# RAG TOOL
+# SEARCH
 # ─────────────────────────────────────────────────────────────────────────────
+
+@dataclass
+class Hit:
+    id: str
+    payload: Dict[str, Any]
+    score: float = 0.0
+    sources: Dict[str, int] = field(default_factory=dict)   # retriever → rank
+
+
+def _query(tenant_id: str, query_vec, using: str, limit: int,
+           content_types: Sequence[str] = None) -> List[Hit]:
+    client = get_client()
+    with _op_lock:
+        res = client.query_points(
+            QDRANT_COLLECTION, query=query_vec, using=using,
+            query_filter=_tenant_filter(tenant_id, content_types),
+            limit=limit, with_payload=True,
+        )
+    return [Hit(id=str(p.id), payload=p.payload or {}, score=p.score) for p in res.points]
+
+
+def dense_search(tenant_id: str, query: str, limit: int, content_types: Sequence[str] = None) -> List[Hit]:
+    return _query(tenant_id, get_embedder().embed_query(query), DENSE, limit, content_types)
+
+
+def bm25_search(tenant_id: str, query: str, limit: int, content_types: Sequence[str] = None) -> List[Hit]:
+    idx, vals = bm25_query_vector(query)
+    if not idx:
+        return []
+    return _query(tenant_id, models.SparseVector(indices=idx, values=vals), SPARSE, limit, content_types)
+
+
+def search(tenant_id: str, query: str, limit: int = 8, content_types: Sequence[str] = None,
+           mode: str = "hybrid", candidates: int = None) -> List[Hit]:
+    """
+    mode = "dense" | "bm25" | "hybrid".
+    Hybrid runs both retrievers for `candidates` results each and fuses them
+    with Reciprocal Rank Fusion (k = RRF_K).
+    """
+    if mode == "dense":
+        return dense_search(tenant_id, query, limit, content_types)
+    if mode == "bm25":
+        return bm25_search(tenant_id, query, limit, content_types)
+
+    n = max(candidates or limit * 3, limit)
+    dense_hits = dense_search(tenant_id, query, n, content_types)
+    bm25_hits  = bm25_search(tenant_id, query, n, content_types)
+    by_id: Dict[str, Hit] = {}
+    for name, hits in (("dense", dense_hits), ("bm25", bm25_hits)):
+        for rank, h in enumerate(hits, start=1):
+            by_id.setdefault(h.id, Hit(id=h.id, payload=h.payload)).sources[name] = rank
+    fused = rrf_fuse([[h.id for h in dense_hits], [h.id for h in bm25_hits]], k=RRF_K)
+    out = []
+    for pid, score in fused[:limit]:
+        hit = by_id[pid]
+        hit.score = score
+        out.append(hit)
+    return out
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RERANK + QUERY REWRITE
+# ─────────────────────────────────────────────────────────────────────────────
+
+_reranker = None
+_reranker_lock = threading.Lock()
+_reranker_failed = False
+
+
+def get_reranker():
+    global _reranker, _reranker_failed
+    with _reranker_lock:
+        if _reranker is None and not _reranker_failed:
+            try:
+                from sentence_transformers import CrossEncoder
+                _reranker = CrossEncoder(RERANKER_MODEL)
+            except Exception as e:
+                _reranker_failed = True
+                logger.warning("⚠️ Reranker unavailable (%s) — continuing without it", e)
+        return _reranker
+
+
+def set_reranker(reranker):
+    """Swap the cross-encoder (tests / eval). Must expose .predict(pairs)."""
+    global _reranker, _reranker_failed
+    _reranker, _reranker_failed = reranker, False
+
+
+def rerank(query: str, hits: List[Hit], top_k: int) -> List[Hit]:
+    model = get_reranker()
+    if model is None or not hits:
+        return hits[:top_k]
+    scores = model.predict([(query, h.payload.get("text", "")) for h in hits], show_progress_bar=False)
+    ranked = sorted(zip(scores, range(len(hits)), hits), key=lambda x: (-float(x[0]), x[1]))
+    out = []
+    for s, _, h in ranked[:top_k]:
+        h.payload = {**h.payload, "rerank_score": float(s)}
+        out.append(h)
+    logger.info("🔄 Reranked %d candidates → top %d", len(hits), len(out))
+    return out
+
 
 def _rewrite_query(query: str) -> str:
+    from llm_gateway import LLMError, complete
     try:
-        r = openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content":
-                    "Rewrite the user's search query to be more specific and "
-                    "descriptive for document retrieval. Return only the rewritten query."},
-                {"role": "user", "content": query},
-            ],
-            max_tokens=100, timeout=10,
+        rewritten = complete(
+            [{"role": "system", "content":
+                "Rewrite the user's search query to be more specific and descriptive for "
+                "document retrieval. Keep every identifier, code and name exactly as written. "
+                "Return only the rewritten query."},
+             {"role": "user", "content": query}],
+            model=REWRITE_MODEL, max_tokens=100,
         )
-        rewritten = r.choices[0].message.content.strip()
-        logger.info(f"🖊️ Query rewritten: '{query}' → '{rewritten}'")
+        logger.info("🖊️ Query rewritten: %r → %r", query, rewritten)
         return rewritten
-    except Exception as e:
-        logger.warning(f"⚠️ Query rewrite failed: {e}")
+    except LLMError as e:
+        logger.warning("⚠️ Query rewrite failed, using original query: %s", e)
         return query
 
 
-def _rerank_docs(query: str, docs: List[Document], top_k: int) -> List[Document]:
-    try:
-        from sentence_transformers import CrossEncoder
-        if not hasattr(_rerank_docs, "_model"):
-            _rerank_docs._model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
-        scores = _rerank_docs._model.predict([(query, d.page_content) for d in docs])
-        ranked = sorted(zip(scores, docs), key=lambda x: x[0], reverse=True)
-        logger.info(f"🔄 Reranked {len(docs)} docs → top {top_k}")
-        return [d for _, d in ranked[:top_k]]
-    except Exception as e:
-        logger.warning(f"⚠️ Reranking failed: {e}")
-        return docs[:top_k]
+# ─────────────────────────────────────────────────────────────────────────────
+# RETRIEVAL PIPELINE
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _hit_to_doc(h: Hit) -> Document:
+    meta = {k: v for k, v in h.payload.items() if k != "text"}
+    meta["content_type"] = meta.get("modality", "")
+    meta["source"] = meta.get("filename", "")
+    meta["score"] = h.score
+    meta["retrievers"] = dict(h.sources)
+    return Document(page_content=h.payload.get("text", ""), metadata=meta)
+
+
+def retrieve(
+    query: str,
+    tenant_id: str,
+    content_types: List[str] = None,
+    top_k: int = 8,
+    use_reranker: Optional[bool] = None,
+    use_query_rewriter: bool = False,
+    mode: str = "hybrid",
+) -> List[Document]:
+    """Tenant-scoped retrieval: [rewrite] → hybrid (dense + BM25, RRF) → [cross-encoder rerank]."""
+    if not tenant_id:
+        raise ValueError("tenant_id is required")
+    if use_reranker is None:
+        use_reranker = USE_RERANKER
+    content_types = content_types or ALL_MODALITIES
+    if use_query_rewriter:
+        query = _rewrite_query(query)
+
+    limit = max(RERANK_CANDIDATES, top_k) if use_reranker else top_k
+    hits = search(tenant_id, query, limit=limit, content_types=content_types, mode=mode)
+    if use_reranker:
+        hits = rerank(query, hits, top_k)
+    return [_hit_to_doc(h) for h in hits[:top_k]]
 
 
 def _format_docs_for_prompt(docs: List[Document]) -> str:
@@ -341,8 +505,7 @@ def _format_docs_for_prompt(docs: List[Document]) -> str:
         if key in seen:
             continue
         seen.add(key)
-        src   = doc.metadata.get("source", "unknown")
-        fname = os.path.basename(src) if isinstance(src, str) else str(src)
+        fname = doc.metadata.get("filename") or doc.metadata.get("source", "unknown")
         ct    = doc.metadata.get("content_type", "")
         dtype = doc.metadata.get("type", "")
         label = f"[{ct}] " if ct else ""
@@ -350,10 +513,13 @@ def _format_docs_for_prompt(docs: List[Document]) -> str:
         ts_info  = ""
         start_ts = doc.metadata.get("start_ts") or doc.metadata.get("frame_timestamp")
         end_ts   = doc.metadata.get("end_ts")
+        page     = doc.metadata.get("page")
         if start_ts and end_ts:
             ts_info = f" | ⏱ {start_ts}–{end_ts}"
         elif start_ts:
             ts_info = f" | ⏱ {start_ts}"
+        elif isinstance(page, int):
+            ts_info = f" | p.{page + 1}"
 
         parts.append(
             f"--- Chunk {i+1} | {label}{fname}{ts_info} [{dtype}] ---\n"
@@ -362,79 +528,24 @@ def _format_docs_for_prompt(docs: List[Document]) -> str:
     return "\n\n".join(parts)
 
 
-def rag_tool(
-    query: str,
-    session_id: str,
-    content_types: List[str],
-    top_k: int = 8,
-    use_reranker: bool = False,
-    use_query_rewriter: bool = False,
-    namespace: str = None,
-) -> List[Document]:
-    """
-    Retrieve relevant document chunks from Pinecone.
-    Optionally rewrites the query and/or reranks results with a cross-encoder.
-    """
-    if use_query_rewriter:
-        query = _rewrite_query(query)
-
-    all_docs: List[Document] = []
-
-    for ct in content_types:
-        chain_key  = f"{session_id}_{ct}_general"
-        legacy_key = f"legacy_{ct}_general"
-        if chain_key not in qa_chains:
-            if legacy_key in qa_chains:
-                chain_key = legacy_key
-            else:
-                continue
-        chain = qa_chains[chain_key]
-        try:
-            k_fetch = top_k * 2 if use_reranker else top_k
-            try:
-                if namespace:
-                    ns_store, _ = get_vector_store(ct, namespace=namespace)
-                    retriever   = ns_store.as_retriever(
-                        search_type="similarity",
-                        search_kwargs={"k": k_fetch},
-                    )
-                else:
-                    retriever = chain.retriever.vectorstore.as_retriever(
-                        search_type="similarity",
-                        search_kwargs={"k": k_fetch, "filter": {"content_type": ct}},
-                    )
-            except Exception:
-                retriever = chain.retriever
-            docs = retriever.get_relevant_documents(query)
-            for d in docs:
-                d.metadata.setdefault("content_type", ct)
-            all_docs.extend(docs)
-        except Exception as e:
-            logger.warning(f"RAG tool error for {ct}: {e}")
-
-    if use_reranker and all_docs:
-        all_docs = _rerank_docs(query, all_docs, top_k)
-    else:
-        all_docs = all_docs[:top_k]
-
-    return all_docs
-
-
 # ─────────────────────────────────────────────────────────────────────────────
-# AGENT TOOLS (session-scoped LangChain @tools for the ReAct agent)
+# AGENT TOOLS (tenant-scoped LangChain @tools for the ReAct agent)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def build_agent_tools(
-    session_id: str,
+    tenant_id: str,
     content_types: List[str],
     top_k: int,
-    use_reranker: bool,
+    use_reranker: Optional[bool],
     use_query_rewriter: bool,
-    namespace: str = None,
-    qa_chains: dict = None,
 ):
-    """Return a list of LangChain tools scoped to this request's session/settings."""
-    _qa_chains = qa_chains  # capture for closures
+    """Return LangChain tools bound to ONE tenant. The LLM can't choose the tenant."""
+    if not tenant_id:
+        raise ValueError("tenant_id is required")
+
+    def _search(query: str, cts: List[str]) -> List[Document]:
+        return retrieve(query=query, tenant_id=tenant_id, content_types=cts, top_k=top_k,
+                        use_reranker=use_reranker, use_query_rewriter=use_query_rewriter)
 
     @lc_tool
     def search_images(query: str) -> str:
@@ -443,15 +554,8 @@ def build_agent_tools(
         Use for: 'what do you see in the image', 'describe the photo',
         'what text is in the screenshot', 'who is in the image'.
         """
-        docs = rag_tool(
-            query=query, session_id=session_id,
-            content_types=["image"], top_k=top_k,
-            use_reranker=use_reranker, use_query_rewriter=use_query_rewriter,
-            namespace=namespace,
-        )
-        if not docs:
-            return "No images found for this session."
-        return _format_docs_for_prompt(docs)
+        docs = _search(query, ["image"])
+        return _format_docs_for_prompt(docs) if docs else "No images found for this user."
 
     @lc_tool
     def search_audio(query: str) -> str:
@@ -460,15 +564,8 @@ def build_agent_tools(
         Use for: 'what was said', 'what was mentioned at 30 seconds',
         'first/last sentence', 'pauses in the audio'.
         """
-        docs = rag_tool(
-            query=query, session_id=session_id,
-            content_types=["audio"], top_k=top_k,
-            use_reranker=use_reranker, use_query_rewriter=use_query_rewriter,
-            namespace=namespace,
-        )
-        if not docs:
-            return "No audio files found for this session."
-        return _format_docs_for_prompt(docs)
+        docs = _search(query, ["audio"])
+        return _format_docs_for_prompt(docs) if docs else "No audio files found for this user."
 
     @lc_tool
     def search_video(query: str) -> str:
@@ -477,15 +574,8 @@ def build_agent_tools(
         Use for: 'what happens in the video', 'who appears in the video',
         'what was said in the video', 'describe the scene at 1 minute'.
         """
-        docs = rag_tool(
-            query=query, session_id=session_id,
-            content_types=["video"], top_k=top_k,
-            use_reranker=use_reranker, use_query_rewriter=use_query_rewriter,
-            namespace=namespace,
-        )
-        if not docs:
-            return "No video files found for this session."
-        return _format_docs_for_prompt(docs)
+        docs = _search(query, ["video"])
+        return _format_docs_for_prompt(docs) if docs else "No video files found for this user."
 
     @lc_tool
     def search_documents(query: str) -> str:
@@ -494,78 +584,33 @@ def build_agent_tools(
         Use for questions about PDFs, Word docs, text files, research papers.
         Also use as a fallback when other search tools return no results.
         """
-        docs = rag_tool(
-            query=query, session_id=session_id,
-            content_types=["text"], top_k=top_k,
-            use_reranker=use_reranker, use_query_rewriter=use_query_rewriter,
-            namespace=namespace,
-        )
-        if not docs:
-            docs = rag_tool(
-                query=query, session_id=session_id,
-                content_types=content_types, top_k=top_k,
-                use_reranker=use_reranker, use_query_rewriter=use_query_rewriter,
-            )
-        if not docs:
-            return "No documents found for this session."
-        return _format_docs_for_prompt(docs)
+        docs = _search(query, ["text"]) or _search(query, content_types)
+        return _format_docs_for_prompt(docs) if docs else "No documents found for this user."
 
     @lc_tool
     def count_and_list_files(content_type: str = "") -> str:
         """
-        Count and list files indexed for this session by type.
+        Count and list files indexed for this user by type.
         Use ONLY when the user explicitly asks HOW MANY files are uploaded,
         or what files are available.
         Input: content type (image | audio | video | text | blank for all).
         """
-        index_map = {
-            "image": PINECONE_INDEX_IMAGE,
-            "audio": PINECONE_INDEX_AUDIO,
-            "video": PINECONE_INDEX_VIDEO,
-            "text":  PINECONE_INDEX_TEXT,
-        }
-        types_to_check = (
-            [content_type.lower().strip()] if content_type.strip()
-            else ["image", "audio", "video", "text"]
-        )
+        ct = content_type.lower().strip().strip("'\"")
+        types_to_check = [ct] if ct in ALL_MODALITIES else ALL_MODALITIES
         results = []
-        for ct in types_to_check:
-            idx_name = index_map.get(ct)
-            if not idx_name:
+        for t in types_to_check:
+            files = db.list_files(tenant_id, content_type=t, stage="indexed")
+            if not files:
                 continue
-            try:
-                existing = [i.name for i in pc.list_indexes()]
-                if idx_name not in existing:
-                    continue
-                index     = pc.Index(idx_name)
-                stats     = index.describe_index_stats()
-                total_vecs = stats.get("total_vector_count", 0)
-                if total_vecs == 0:
-                    continue
-                dummy_vec = [0.0] * stats.get("dimension", 384)
-                res       = index.query(
-                    vector=dummy_vec,
-                    top_k=min(total_vecs, 10000),
-                    include_values=False, include_metadata=True,
-                )
-                matches = res.get("matches", [])
-                if not matches:
-                    continue
-                sources = set()
-                for m in matches:
-                    fname = (m.get("metadata") or {}).get("filename") \
-                         or (m.get("metadata") or {}).get("source", "unknown")
-                    sources.add(fname)
-                results.append(
-                    f"• {ct}: {len(sources)} file(s), {len(matches)} indexed chunk(s)\n"
-                    f"  Files: {', '.join(sorted(sources))}"
-                )
-            except Exception as e:
-                logger.warning(f"⚠️ count_and_list_files failed for {ct}: {e}")
-
+            chunks = sum(f["chunk_count"] for f in files)
+            names  = sorted({f["filename"] for f in files})
+            results.append(
+                f"• {t}: {len(files)} file(s), {chunks} indexed chunk(s)\n"
+                f"  Files: {', '.join(names)}"
+            )
         if not results:
-            return "No files indexed for this session yet."
-        return "Files indexed for this session:\n" + "\n".join(results)
+            return "No files indexed for this user yet."
+        return "Files indexed for this user:\n" + "\n".join(results)
 
     @lc_tool
     def list_indexed_content(dummy_input: str = "") -> str:
@@ -573,116 +618,13 @@ def build_agent_tools(
         Quick summary of what content TYPES are indexed (not counts).
         Use to understand what kinds of content are available before searching.
         """
-        current_chains = [k for k in (_qa_chains or qa_chains) if k.startswith(session_id)]
-        if not current_chains:
-            return "No documents are currently indexed for this session."
-        lines = []
-        for c in current_chains:
-            parts = c.replace(session_id + "_", "").split("_")
-            ct    = parts[0] if parts else "unknown"
-            topic = parts[1] if len(parts) > 1 else "general"
-            lines.append(f"• {ct} content (topic: {topic})")
-        return "Currently indexed content types:\n" + "\n".join(lines)
+        files = db.list_files(tenant_id, stage="indexed")
+        if not files:
+            return "No documents are currently indexed for this user."
+        pairs = sorted({(f["content_type"], f["topic"] or "general") for f in files})
+        return "Currently indexed content types:\n" + "\n".join(
+            f"• {ct} content (topic: {topic})" for ct, topic in pairs
+        )
 
     return [search_images, search_audio, search_video, search_documents,
             count_and_list_files, list_indexed_content]
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# STARTUP HYDRATION
-# ─────────────────────────────────────────────────────────────────────────────
-
-def hydrate_qa_chains(namespace: str = None):
-    """
-    Re-populate qa_chains from existing Pinecone indexes on startup.
-    Ensures previous uploads are immediately queryable without re-uploading.
-    """
-    from llm_service import OpenAILLM  # local import to avoid circular dependency
-
-    try:
-        existing_indexes = [i.name for i in pc.list_indexes()]
-    except Exception as e:
-        logger.error(f"❌ Startup hydration: could not list Pinecone indexes: {e}")
-        return
-
-    hydrated = 0
-    for idx_name, ct in INDEX_CT_MAP.items():
-        if idx_name not in existing_indexes:
-            continue
-        try:
-            index = pc.Index(idx_name)
-            stats = index.describe_index_stats()
-            total = stats.get("total_vector_count", 0)
-            if total == 0:
-                continue
-
-            dim       = stats.get("dimension", 384)
-            dummy_vec = [0.0] * dim
-
-            query_kwargs: dict = dict(
-                vector=dummy_vec,
-                top_k=min(total, 10000),
-                include_values=False,
-                include_metadata=True,
-            )
-            if namespace:
-                query_kwargs["namespace"] = namespace
-
-            res     = index.query(**query_kwargs)
-            matches = res.get("matches", [])
-
-            session_ids = set()
-            for m in matches:
-                sid = (m.get("metadata") or {}).get("session_id")
-                if sid:
-                    session_ids.add(sid)
-
-            if not session_ids:
-                # Legacy uploads without session_id in metadata
-                session_ids = {"legacy"}
-
-            for sid in session_ids:
-                chain_key = f"{sid}_{ct}_general"
-                if chain_key in qa_chains:
-                    continue
-                try:
-                    docsearch = LC_Pinecone.from_existing_index(
-                        index_name=idx_name,
-                        embedding=embedding_manager.get_text_embeddings(),
-                        text_key="text",
-                        **({"namespace": namespace} if namespace else {}),
-                    )
-                    retriever = docsearch.as_retriever(
-                        search_type="similarity",
-                        search_kwargs={"k": 8, "filter": {"content_type": ct}},
-                    )
-                    chain = RetrievalQA.from_chain_type(
-                        llm=OpenAILLM(model="gpt-4o"),
-                        chain_type="stuff",
-                        retriever=retriever,
-                        return_source_documents=True,
-                        chain_type_kwargs={"prompt": PROMPT},
-                    )
-                    qa_chains[chain_key] = chain
-                    hydrated += 1
-                    logger.info(f"✅ Hydrated chain: {chain_key} (index={idx_name}, vectors={total})")
-                except Exception as ce:
-                    logger.error(f"❌ Could not build chain for {chain_key}: {ce}")
-
-        except Exception as e:
-            logger.error(f"❌ Startup hydration failed for index {idx_name}: {e}")
-
-    logger.info(f"🔄 Startup hydration complete — {hydrated} chain(s) restored from Pinecone")
-
-
-def test_openai_connection() -> bool:
-    try:
-        openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[{"role": "user", "content": "ping"}],
-            max_tokens=5, timeout=10,
-        )
-        return True
-    except Exception as e:
-        logger.error(f"OpenAI test failed: {e}")
-        return False

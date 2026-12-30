@@ -1,67 +1,135 @@
 """
 config.py — Environment variables, constants, domain system prompts,
-and the provider/model catalogue.
+and the model catalogue.
 
 All other modules import from here; nothing imports from them in return,
 so there are no circular dependencies.
+
+Only ONE LLM credential is needed: whatever key LiteLLM expects for the
+configured LLM_MODEL (e.g. OPENROUTER_API_KEY for "openrouter/..." models,
+OPENAI_API_KEY for "openai/..." models), or an explicit LLM_API_KEY.
 """
 
-import os
 import logging
-from typing import Dict, Any
+import os
+import secrets
+from pathlib import Path
+from typing import Dict, List
 
 from dotenv import load_dotenv
-import urllib3
+
+load_dotenv()
+
+
+def _env(name: str, default: str = "") -> str:
+    """os.getenv that treats an empty value (``FOO=`` in .env) as unset."""
+    val = os.getenv(name)
+    return default if val is None or val.strip() == "" else val.strip()
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    val = os.getenv(name)
+    if val is None or val.strip() == "":
+        return default
+    return val.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _env_list(name: str, default: str = "") -> List[str]:
+    return [v.strip() for v in _env(name, default).split(",") if v.strip()]
+
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=_env("LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# ── Environment / API keys ────────────────────────────────────────────────────
+# ── Paths ─────────────────────────────────────────────────────────────────────
 
-load_dotenv()
+DATA_DIR     = Path(_env("DATA_DIR", "./data"))
+USER_DB_PATH = _env("USER_DB_PATH", str(DATA_DIR / "vexigent.db"))
+UPLOAD_DIR   = _env("UPLOAD_DIR", str(DATA_DIR / "uploads"))
 
-PINECONE_API_KEY    = os.getenv("PINECONE_API_KEY")
-PINECONE_ENV        = os.getenv("PINECONE_ENV", "us-east-1")
-AWS_ACCESS_KEY      = os.getenv("AWS_ACCESS_KEY_ID")
-AWS_SECRET_KEY      = os.getenv("AWS_SECRET_ACCESS_KEY")
-OPENAI_API_KEY      = os.getenv("OPENAI_API_KEY")
-ANTHROPIC_API_KEY   = os.getenv("ANTHROPIC_API_KEY")
-GOOGLE_API_KEY      = os.getenv("GOOGLE_API_KEY")
-OPENROUTER_API_KEY  = os.getenv("OPENROUTER_API_KEY")
-HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY")
+# ── LLM gateway (LiteLLM) ─────────────────────────────────────────────────────
+# Model ids use LiteLLM's "<provider>/<model>" syntax. The default calls OpenAI
+# directly (OPENAI_API_KEY); with OpenRouter a single OPENROUTER_API_KEY covers
+# OpenAI, Anthropic, Google and others.
 
-USER_DB_PATH = os.getenv("USER_DB_PATH", "users.db")
-UPLOAD_DIR   = "temp_uploads"
+LLM_MODEL         = _env("LLM_MODEL", "openai/gpt-6-luna")
+VISION_MODEL      = _env("VISION_MODEL", LLM_MODEL)
+REWRITE_MODEL     = _env("REWRITE_MODEL", LLM_MODEL)
+LLM_MODEL_CHOICES = _env_list("LLM_MODEL_CHOICES") or [LLM_MODEL]
+if LLM_MODEL not in LLM_MODEL_CHOICES:
+    LLM_MODEL_CHOICES.insert(0, LLM_MODEL)
+LLM_API_KEY  = _env("LLM_API_KEY") or None    # optional explicit override
+LLM_API_BASE = _env("LLM_API_BASE") or None   # optional (self-hosted / proxy)
+LLM_TIMEOUT  = float(_env("LLM_TIMEOUT", "60"))
+LLM_MAX_TOKENS = int(_env("LLM_MAX_TOKENS", "1500"))
+# Reasoning models (gpt-5/6, o-series) take an effort level instead of temperature.
+# "none" = no hidden reasoning tokens: fastest and cheapest, fine for RAG answers.
+LLM_REASONING_EFFORT = _env("LLM_REASONING_EFFORT", "none")
 
-if not OPENAI_API_KEY:
-    raise ValueError("OPENAI_API_KEY is required")
-if not PINECONE_API_KEY:
-    raise ValueError("PINECONE_API_KEY is required")
+# ── Vector store (Qdrant) ─────────────────────────────────────────────────────
+# QDRANT_URL set   → client/server mode (docker compose, Qdrant Cloud)
+# otherwise        → embedded local mode at QDRANT_PATH (":memory:" for tests)
 
-# ── Pinecone index names ──────────────────────────────────────────────────────
+QDRANT_URL        = _env("QDRANT_URL") or None
+QDRANT_API_KEY    = _env("QDRANT_API_KEY") or None
+QDRANT_PATH       = _env("QDRANT_PATH", str(DATA_DIR / "qdrant"))
+QDRANT_COLLECTION = _env("QDRANT_COLLECTION", "vexigent_chunks")
 
-PINECONE_INDEX_TEXT  = "pdf-query-index"
-PINECONE_INDEX_IMAGE = "pdf-query-index-image"
-PINECONE_INDEX_AUDIO = "pdf-query-index-audio"
-PINECONE_INDEX_VIDEO = "pdf-query-index-video"
+# ── Retrieval ─────────────────────────────────────────────────────────────────
 
-INDEX_CT_MAP: Dict[str, str] = {
-    PINECONE_INDEX_IMAGE: "image",
-    PINECONE_INDEX_AUDIO: "audio",
-    PINECONE_INDEX_VIDEO: "video",
-    PINECONE_INDEX_TEXT:  "text",
-}
+EMBEDDING_MODEL   = _env("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+EMBEDDING_DIM     = int(_env("EMBEDDING_DIM", "384"))
+RERANKER_MODEL    = _env("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
+USE_RERANKER      = _env_bool("USE_RERANKER", True)
+RERANK_CANDIDATES = int(_env("RERANK_CANDIDATES", "30"))
+RRF_K             = int(_env("RRF_K", "60"))
+# MiniLM truncates at 256 word-pieces, so chunks stay safely below that.
+CHUNK_TOKENS         = int(_env("CHUNK_TOKENS", "200"))
+CHUNK_OVERLAP_TOKENS = int(_env("CHUNK_OVERLAP_TOKENS", "40"))
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+
+JWT_SECRET = _env("JWT_SECRET")
+if not JWT_SECRET:
+    # Dev convenience only: tokens become invalid on every restart.
+    JWT_SECRET = secrets.token_urlsafe(48)
+    logger.warning("JWT_SECRET is not set — using a random per-process secret (dev only)")
+JWT_TTL_HOURS = int(_env("JWT_TTL_HOURS", "24"))
+ADMIN_EMAILS  = {e.lower() for e in _env_list("ADMIN_EMAILS")}
+
+# ── Uploads / ingestion limits ────────────────────────────────────────────────
+
+MAX_UPLOAD_MB      = int(_env("MAX_UPLOAD_MB", "50"))
+MAX_UPLOAD_BYTES   = MAX_UPLOAD_MB * 1024 * 1024
+TEXT_EXTENSIONS    = {".pdf", ".txt", ".md", ".csv", ".json", ".docx"}
+IMAGE_EXTENSIONS   = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
+AUDIO_EXTENSIONS   = {".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg"}
+VIDEO_EXTENSIONS   = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+ALLOWED_EXTENSIONS = (
+    {("" if e.startswith(".") else ".") + e.lower() for e in _env_list("ALLOWED_EXTENSIONS")}
+    or (TEXT_EXTENSIONS | IMAGE_EXTENSIONS | AUDIO_EXTENSIONS | VIDEO_EXTENSIONS)
+)
+INGEST_WORKERS = int(_env("INGEST_WORKERS", "2"))
+
+WEB_FETCH_TIMEOUT   = float(_env("WEB_FETCH_TIMEOUT", "10"))
+WEB_FETCH_MAX_BYTES = int(_env("WEB_FETCH_MAX_BYTES", str(5 * 1024 * 1024)))
+
+# ── Optional integrations ─────────────────────────────────────────────────────
+
+AWS_ACCESS_KEY = _env("AWS_ACCESS_KEY_ID")
+AWS_SECRET_KEY = _env("AWS_SECRET_ACCESS_KEY")
+
+CORS_ORIGINS = _env_list("CORS_ORIGINS", "http://localhost:7860,http://127.0.0.1:7860")
 
 # ── Domain system prompts ─────────────────────────────────────────────────────
 # Each domain injects expert context into the LLM's system role.
-# The same gpt-4o / claude / gemini becomes a domain specialist without
+# The same general model becomes a domain specialist without
 # loading a separate model.
 
 DOMAIN_SYSTEM_PROMPTS: Dict[str, str] = {
@@ -133,23 +201,23 @@ def get_domain_system_prompt(domain: str) -> str:
     return DOMAIN_SYSTEM_PROMPTS.get(domain, DOMAIN_SYSTEM_PROMPTS["General"])
 
 
-# ── Provider / model catalogue ────────────────────────────────────────────────
+# ── Model catalogue (for the UI picker) ───────────────────────────────────────
 
-PROVIDER_MODELS: Dict[str, Any] = {
-    "openai": {
-        "gpt-4o":        {"label": "GPT-4o",        "cost": "$0.005/1K tokens"},
-        "gpt-4-turbo":   {"label": "GPT-4 Turbo",   "cost": "$0.01/1K tokens"},
-        "gpt-4":         {"label": "GPT-4",          "cost": "$0.03/1K tokens"},
-        "gpt-3.5-turbo": {"label": "GPT-3.5 Turbo", "cost": "$0.001/1K tokens"},
-    },
-    "anthropic": {
-        "claude-opus-4-5":           {"label": "Claude Opus 4.5",   "cost": "$0.015/1K tokens"},
-        "claude-sonnet-4-5":         {"label": "Claude Sonnet 4.5", "cost": "$0.003/1K tokens"},
-        "claude-3-5-haiku-20241022": {"label": "Claude 3.5 Haiku",  "cost": "$0.0008/1K tokens"},
-    },
-    "gemini": {
-        "gemini-1.5-pro":   {"label": "Gemini 1.5 Pro",   "cost": "$0.007/1K tokens"},
-        "gemini-1.5-flash": {"label": "Gemini 1.5 Flash", "cost": "$0.0007/1K tokens"},
-        "gemini-pro":       {"label": "Gemini Pro",        "cost": "$0.0005/1K tokens"},
-    },
-}
+_VENDOR_ALIASES = {"google": "gemini", "gemini": "gemini", "anthropic": "anthropic", "openai": "openai"}
+
+
+def model_vendor(model_id: str) -> str:
+    """'openrouter/anthropic/claude-x' → 'anthropic'; 'openai/gpt-4o-mini' → 'openai'."""
+    parts = model_id.split("/")
+    vendor = parts[1] if parts[0] == "openrouter" and len(parts) > 2 else parts[0]
+    return _VENDOR_ALIASES.get(vendor, vendor)
+
+
+def model_catalogue() -> Dict[str, Dict[str, Dict[str, str]]]:
+    """Group the configured LLM_MODEL_CHOICES by vendor for the UI."""
+    catalogue: Dict[str, Dict[str, Dict[str, str]]] = {}
+    for mid in LLM_MODEL_CHOICES:
+        label = mid.split("/")[-1]
+        tag = "default" if mid == LLM_MODEL else ""
+        catalogue.setdefault(model_vendor(mid), {})[mid] = {"label": label, "cost": tag}
+    return catalogue
